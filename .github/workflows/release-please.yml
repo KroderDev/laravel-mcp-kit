@@ -1,0 +1,29 @@
+name: Release Please
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: Create the tag and GitHub release from the approved, merged release PR
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency: release-please-main
+
+jobs:
+  release-please:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          target-branch: main
+          skip-github-release: ${{ !inputs.create_release }}
+          skip-github-pull-request: ${{ inputs.create_release }}
