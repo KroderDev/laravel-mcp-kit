@@ -12,7 +12,6 @@ use std::env;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use installation::Installation;
 use plan::Plan;
 use project::Project;
 
@@ -68,7 +67,7 @@ fn main() -> Result<()> {
 }
 
 fn init(project: &Project, dry_run: bool) -> Result<()> {
-    if Installation::read(project)?.is_some() {
+    if installation::is_installed(project)? {
         diagnostics::check(project)?;
         println!(
             "MCP is already initialized. No changes; existing source retained. Run `cargo laravel-mcp doctor` for verification."
@@ -128,7 +127,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     let lock = project.read("Cargo.lock")?;
     let sandbox = resolution::Sandbox::new(project)?;
     let (baseline, baseline_lock) = match &lock {
-        Some(lock) => (project.metadata(true)?, lock.clone()),
+        Some(lock) => (project.locked_metadata()?, lock.clone()),
         None => sandbox.resolve(&original, None)?,
     };
     compat::resolved(&baseline, false)?;
@@ -137,7 +136,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     compat::locked_versions_preserved(&baseline_lock, &new_lock)?;
     changes.add("Cargo.toml", Some(original), updated)?;
     changes.add("Cargo.lock", lock, new_lock)?;
-    changes.add(installation::MARKER, None, Installation::marker())?;
+    changes.add(installation::MARKER, None, installation::marker())?;
     println!(
         "Laravel Rust {} + rmcp {} (template {})",
         compat::laravel_version(),
@@ -150,7 +149,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
         return Ok(());
     }
     changes.apply(project, || {
-        diagnostics::installed(project)?;
+        diagnostics::check(project)?;
         diagnostics::compile(project)
     })?;
     println!(

@@ -11,7 +11,7 @@ use crate::project::Project;
 macro_rules! embedded {
     ($($name:literal),+ $(,)?) => {
         &[
-            $(($name, include_str!(concat!("../templates/r1/", $name)))),+,
+            $(($name, include_str!(concat!("../templates/", $name)))),+,
             ("src/mcp/LICENSE-MIT", include_str!("../LICENSE")),
         ]
     };
@@ -48,7 +48,7 @@ pub fn tool_name(name: &str) -> Result<String> {
 }
 
 pub fn tool(name: &str) -> String {
-    include_str!("../templates/r1/tool.rs.in").replace("__TOOL__", name)
+    include_str!("../templates/tool.rs.in").replace("__TOOL__", name)
 }
 
 pub fn format(project: &Project, source: &str) -> Result<String> {

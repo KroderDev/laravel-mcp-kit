@@ -2,12 +2,13 @@ use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 
-use crate::{compat, installation::Installation, manifest, project::Project, source, templates};
+use crate::{compat, installation, manifest, project::Project, source, templates};
 
 pub fn installed(project: &Project) -> Result<()> {
-    Installation::read(project)?.context(
-        "integration not initialized; run `cargo laravel-mcp init --dry-run` to preview it",
-    )?;
+    ensure!(
+        installation::is_installed(project)?,
+        "integration not initialized; run `cargo laravel-mcp init --dry-run` to preview it"
+    );
     check(project)
 }
 
@@ -26,7 +27,7 @@ pub fn check(project: &Project) -> Result<()> {
     let (_, modules) = source::register_tool(&project.require(source::TOOLS)?, None)?;
     source::check_tool_names(project, modules, None)?;
     manifest::validate(&manifest::parse(&project.require("Cargo.toml")?)?)?;
-    compat::resolved(&project.metadata(true)?, true)?;
+    compat::resolved(&project.locked_metadata()?, true)?;
     Ok(())
 }
 
@@ -38,16 +39,10 @@ pub fn compile(project: &Project) -> Result<()> {
 }
 
 pub fn doctor(project: &Project) -> Result<()> {
-    let installation = Installation::read(project)?.context(
-        "integration not initialized; run `cargo laravel-mcp init --dry-run` to preview it",
-    )?;
+    installed(project)?;
     println!(
-        "Recorded template revision {} (installed by CLI {}; source may be customized)",
-        installation.revision, installation.installed_by
-    );
-    check(project)?;
-    println!(
-        "OK: resolved Laravel Rust {}, rmcp {}, crate features and module/tool registration",
+        "OK: template {}, resolved Laravel Rust {}, rmcp {}, crate features and module/tool registration",
+        compat::template_revision(),
         compat::laravel_version(),
         compat::rmcp_version()
     );

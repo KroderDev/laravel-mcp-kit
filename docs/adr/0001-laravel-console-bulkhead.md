@@ -1,6 +1,6 @@
 # 0001 — A native Laravel console command is the process boundary
 
-Status: Accepted for the initial compatibility row (Laravel Rust 0.3.0 and rmcp 3.13.0).
+Status: Accepted for Laravel Rust 0.3.0 and `rmcp` 3.13.0.
 
 ## Verified upstream contracts
 
@@ -10,8 +10,8 @@ Status: Accepted for the initial compatibility row (Laravel Rust 0.3.0 and rmcp 
 - The [official SDK](https://github.com/modelcontextprotocol/rust-sdk) provides `StreamableHttpService`, `NeverSessionManager`, `RequestContext` and native `ToolRouter` composition. Stateless calls need no replica affinity or shared session store. Laravel re-exports Axum. No protocol code or framework internals need modification.
 - The [MCP transport spec](https://modelcontextprotocol.io/specification/) calls for Origin validation and loopback binding for local servers. Keep SDK host checks and reject browser Origins by default. Non-loopback requires a source-enabled (default-deny) authentication hook, explicit opt-in and an explicit Host allowlist. The hook verifies identity per request; each tool applies app policy. External deployments have [additional authorization requirements](../deployment.md#external-mcp-authorization).
 
-## Consequences and open questions
+## Consequences
 
 Web, worker and MCP processes share the bootstrap definition, not memory, listener, or lifecycle. This is a [bulkhead](https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead); underlying services like the database remain shared and still need capacity planning. The 3.13.0 SDK can return SSE headers on the first progress notification even when JSON is preferred. The HTTP budget ends at response headers; a separate tool budget covers the full tool future. The command uses `Console::trap_shutdown()` and waits for Axum and tool permits within the MCP drain deadline; Laravel teardown follows separately. A dropped async tool future cannot roll back already committed writes or stop detached/blocking work. Cross-replica cancellation of an independent stateless POST is not promised.
 
-Retest for each compatibility row. No guarantees for workspace/git Laravel dependencies, other scaffold shapes, first-party MCP extensions, or stateful MCP features such as resumable streams. The reference fixture uses the tagged official scaffold with SQLite in place of its network service defaults. No community package implementation is used.
+The reference fixtures use the pinned official scaffold, with both stock features and an SQLite variant. Workspaces, git dependencies, other scaffold shapes, first-party MCP extensions, and stateful MCP features such as resumable streams are outside the verified scope.

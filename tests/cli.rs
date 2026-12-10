@@ -56,6 +56,9 @@ fn write(root: &Path, name: &str, content: &str) {
     fs::write(path, content).unwrap();
 }
 
+const MARKER: &str =
+    "template_revision = 'r1'\nlaravel_version = '0.3.0'\nrmcp_version = '3.13.0'\n";
+
 fn init(root: &Path) -> Output {
     cli(root, &["init", "--dry-run"])
 }
@@ -111,7 +114,7 @@ fn incomplete_active_journal_is_preserved_without_assuming_no_writes() {
     let output = init(root);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        !output.status.success() && stderr.contains("incomplete or unrecognized recovery journal"),
+        !output.status.success() && stderr.contains("preserve the journal"),
         "{stderr}"
     );
     assert_eq!(
@@ -122,75 +125,43 @@ fn incomplete_active_journal_is_preserved_without_assuming_no_writes() {
 }
 
 #[test]
-fn legacy_markers_do_not_identify_a_revision_even_if_they_parse() {
+fn unsupported_installations_are_left_untouched() {
     let fixture = project("*");
     let root = fixture.path();
+    let path = "src/mcp/tools/example.rs";
+    let custom_source = "// Application-owned customization\n";
+    write(root, path, custom_source);
     for marker in [
-        "template = \"v1\"\n",
-        "# development install\ntemplate = 'v1'\n",
+        MARKER.replace("'r1'", "'unknown'"),
+        MARKER.replace("'3.13.0'", "'9.0.0'"),
+        "invalid TOML".to_owned(),
     ] {
-        write(root, ".laravel-mcp.toml", marker);
+        write(root, ".laravel-mcp.toml", &marker);
         for args in [&["doctor"][..], &["init"], &["add", "tool", "Sample"]] {
             let output = cli(root, args);
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(
-                !output.status.success() && stderr.contains("ambiguous legacy template `v1`"),
+                !output.status.success() && stderr.contains("unsupported installation marker"),
                 "{stderr}"
             );
+            assert_eq!(fs::read_to_string(root.join(path)).unwrap(), custom_source);
+            assert_eq!(
+                fs::read_to_string(root.join(".laravel-mcp.toml")).unwrap(),
+                marker
+            );
+            assert!(!root.join(".laravel-mcp-recovery").exists());
         }
-        assert_eq!(
-            fs::read_to_string(root.join(".laravel-mcp.toml")).unwrap(),
-            marker
-        );
     }
     assert!(!root.join("Cargo.lock").exists());
 }
 
 #[test]
-fn doctor_distinguishes_unknown_schema_template_and_provenance() {
-    let fixture = project("*");
-    let root = fixture.path();
-    for (marker, expected) in [
-        ("schema_version = 99\n", "use a CLI that supports schema 99"),
-        ("schema_version = '1'\n", "invalid integer schema_version"),
-        (
-            "schema_version = 1\ntemplate_revision = 'r99'\n",
-            "unsupported template revision `r99`",
-        ),
-        (
-            "schema_version = 1\ntemplate_revision = 'r1'\ninstalled_by = '0.1.9'\nlaravel_version = '0.3.0'\nrmcp_version = '3.14.0'\n",
-            "records rmcp_version = `3.14.0`",
-        ),
-    ] {
-        write(root, ".laravel-mcp.toml", marker);
-        let output = cli(root, &["doctor"]);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            !output.status.success() && stderr.contains(expected),
-            "{stderr}"
-        );
-        assert_eq!(
-            fs::read_to_string(root.join(".laravel-mcp.toml")).unwrap(),
-            marker
-        );
-    }
-}
-
-#[test]
-fn doctor_identifies_the_baseline_even_when_the_live_laravel_requirement_is_unsupported() {
+fn doctor_checks_live_requirements_for_a_recognized_installation() {
     let fixture = project("=0.0.0");
     let root = fixture.path();
-    write(
-        root,
-        ".laravel-mcp.toml",
-        "schema_version = 1\ntemplate_revision = 'r1'\ninstalled_by = '0.1.9'\nlaravel_version = '0.3.0'\nrmcp_version = '3.13.0'\n",
-    );
+    write(root, ".laravel-mcp.toml", MARKER);
     let output = cli(root, &["doctor"]);
     assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stdout)
-            .contains("Recorded template revision r1 (installed by CLI 0.1.9")
-    );
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("unsupported Laravel Rust requirement")
     );

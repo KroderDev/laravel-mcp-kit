@@ -80,20 +80,17 @@ cp "$work/lib.clean" src/lib.rs
 
 cargo laravel-mcp init
 grep -F 'Permission is hereby granted' src/mcp/LICENSE-MIT
-cli_version=$(cargo laravel-mcp --version)
-python3 - "$cli_version" <<'PY'
-import sys
+python3 - <<'PY'
 import tomllib
 
 with open(".laravel-mcp.toml", "rb") as marker:
     assert tomllib.load(marker) == dict(
-        schema_version=1, template_revision="r1", installed_by=sys.argv[1].split()[-1],
-        laravel_version="0.3.0", rmcp_version="3.13.0",
+        template_revision="r1", laravel_version="0.3.0", rmcp_version="3.13.0",
     )
 PY
 cp .laravel-mcp.toml "$work/marker.before"
 cargo laravel-mcp doctor >"$work/doctor"
-grep -F 'Recorded template revision r1' "$work/doctor"
+grep -F 'OK: template r1, resolved Laravel Rust 0.3.0, rmcp 3.13.0' "$work/doctor"
 if MCP_BIND=0.0.0.0:8081 MCP_ALLOW_REMOTE=true MCP_ALLOWED_HOSTS=localhost cargo laravel-mcp doctor >"$work/doctor" 2>&1; then
     exit 1
 fi
@@ -106,8 +103,7 @@ grep -F 'No changes; existing source retained' "$work/repeat"
 cmp src/mcp/tools/example.rs "$work/example.before"
 cmp .laravel-mcp.toml "$work/marker.before"
 cargo laravel-mcp doctor >"$work/customized"
-grep -F 'source may be customized' "$work/customized"
-grep -F 'OK: resolved Laravel Rust 0.3.0, rmcp 3.13.0' "$work/customized"
+grep -F 'OK: application builds and MCP configuration is valid' "$work/customized"
 
 bash "$here/add-probe.sh" "$work/app"
 cp build.rs "$work/build.clean"

@@ -90,13 +90,11 @@ impl Project {
         cmd
     }
 
-    pub fn metadata(&self, locked: bool) -> Result<Metadata> {
-        let mut cmd = MetadataCommand::new();
-        cmd.current_dir(&self.root);
-        if locked {
-            cmd.other_options(vec!["--locked".into()]);
-        }
-        cmd.exec()
+    pub fn locked_metadata(&self) -> Result<Metadata> {
+        MetadataCommand::new()
+            .current_dir(&self.root)
+            .other_options(vec!["--locked".into()])
+            .exec()
             .context("resolving Cargo dependencies; review the manifest and lockfile")
     }
 

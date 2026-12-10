@@ -6,24 +6,26 @@ use toml_edit::DocumentMut;
 
 use crate::project::Project;
 
-static MATRIX: LazyLock<DocumentMut> = LazyLock::new(|| {
+static BASELINE: LazyLock<DocumentMut> = LazyLock::new(|| {
     include_str!("../compatibility.toml")
         .parse()
-        .expect("valid embedded compatibility matrix")
+        .expect("valid embedded compatibility baseline")
 });
 
 pub fn template_revision() -> &'static str {
-    MATRIX["template-revision"]
+    BASELINE["template-revision"]
         .as_str()
         .expect("template revision string")
 }
 
 pub fn laravel_version() -> &'static str {
-    MATRIX["laravel"].as_str().expect("Laravel version string")
+    BASELINE["laravel"]
+        .as_str()
+        .expect("Laravel version string")
 }
 
 pub fn rmcp_version() -> &'static str {
-    MATRIX["rmcp"].as_str().expect("rmcp version string")
+    BASELINE["rmcp"].as_str().expect("rmcp version string")
 }
 
 pub const SERVER: &[&str] = &["macros", "server", "transport-streamable-http-server"];

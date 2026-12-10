@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File, Metadata, Permissions, TryLockError},
+    fs::{self, File, Metadata, Permissions},
     io::{Read, Write},
     path::{Path, PathBuf},
 };
@@ -11,7 +11,6 @@ use crate::project::Project;
 
 const RECOVERY: &str = ".laravel-mcp-recovery";
 const REPORT: &str = "RECOVER.txt";
-const HEADER: &str = "Laravel MCP Kit recovery journal, format 1\n";
 const STAGING: &str = ".laravel-mcp-staging-";
 const FINISHED: &str = ".laravel-mcp-finished-";
 
@@ -83,9 +82,6 @@ impl Plan {
         let mut dirs = Vec::new();
         let result = (|| {
             for entry in &entries {
-                entry.check_original(project)?;
-            }
-            for entry in &entries {
                 let state = entry.apply(project, &mut dirs)?;
                 applied.push((entry, state));
             }
@@ -131,7 +127,7 @@ impl Plan {
         let staging = private_dir(&project.root, STAGING).context("staging recovery journal")?;
         let mut entries = Vec::new();
         let mut list = format!(
-            "{HEADER}\nStop the installer and its Cargo children before recovering. Only {RECOVERY}/ is active.\n\
+            "Laravel MCP Kit recovery journal\n\nStop the installer and its Cargo children before recovering. Only {RECOVERY}/ is active.\n\
              The paths below are planned, not necessarily applied. Compare live files, including permissions,\n\
              with before/ (originals), after/ (planned bytes), and your version control diff.\n\
              Leave originals alone. Restore or remove planned output only if you can attribute it to the kit.\n\
@@ -144,15 +140,14 @@ impl Plan {
                 "{} changed since planning; retry from the new source",
                 change.path
             );
-            let state = current.map(|(_, state)| state);
             snapshot(staging.path(), "after", &change.path, &change.after, None)?;
-            if let Some(before) = &change.before {
+            if let Some((before, state)) = &current {
                 snapshot(
                     staging.path(),
                     "before",
                     &change.path,
                     before,
-                    state.as_ref().map(|state| &state.permissions),
+                    Some(&state.permissions),
                 )?;
                 list.push_str(&format!("restore {}\n", change.path));
             } else {
@@ -160,7 +155,7 @@ impl Plan {
             }
             entries.push(Entry {
                 change,
-                before: state,
+                before: current.map(|(_, state)| state),
             });
         }
         write_snapshot(&staging.path().join(REPORT), &list, None)?;
@@ -251,27 +246,12 @@ impl FileState {
     }
 }
 
-/// Keep the handle open for the entire command. Unix can lock the directory itself, so
-/// even the first dry run is read-only. Elsewhere, never unlink a lock file to release it.
+/// Keep the directory handle open for the entire command. Dry runs leave no lock file.
+#[cfg(unix)]
 pub fn lock(root: &Path) -> Result<File> {
-    #[cfg(unix)]
+    use std::fs::TryLockError;
+
     let file = File::open(root).context("opening project directory for the installer lock")?;
-    #[cfg(not(unix))]
-    let file = {
-        let path = root.join(".laravel-mcp.lock");
-        match fs::symlink_metadata(&path) {
-            Ok(meta) => ensure!(meta.is_file(), "expected a regular .laravel-mcp.lock"),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
-            Err(error) => return Err(error).context("inspecting .laravel-mcp.lock"),
-        }
-        File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)
-            .context("opening .laravel-mcp.lock")?
-    };
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => bail!(
@@ -284,29 +264,18 @@ pub fn lock(root: &Path) -> Result<File> {
     }
 }
 
+#[cfg(not(unix))]
+pub fn lock(_root: &Path) -> Result<File> {
+    bail!("project directory locking requires Unix")
+}
+
 pub fn require_clean(root: &Path) -> Result<()> {
-    let path = root.join(RECOVERY);
-    match fs::symlink_metadata(&path) {
+    match fs::symlink_metadata(root.join(RECOVERY)) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-        Ok(meta) => {
-            let report = path.join(REPORT);
-            if meta.is_dir() && fs::symlink_metadata(&report).is_ok_and(|meta| meta.is_file()) {
-                let mut header = vec![0; HEADER.len()];
-                if File::open(report)
-                    .and_then(|mut file| file.read_exact(&mut header))
-                    .is_ok()
-                    && header == HEADER.as_bytes()
-                {
-                    bail!(
-                        "found active {RECOVERY}; review RECOVER.txt before retrying (see the installation and recovery guide)"
-                    );
-                }
-            }
-            bail!(
-                "found incomplete or unrecognized recovery journal at {RECOVERY}; preserve it and compare the application with version control before removing it (see the installation and recovery guide)"
-            );
-        }
+        Err(error) => Err(error).context("checking for an active recovery journal"),
+        Ok(_) => bail!(
+            "found active {RECOVERY}; review {REPORT} before retrying. If instructions or snapshots are missing, preserve the journal and compare the application with version control"
+        ),
     }
 }
 

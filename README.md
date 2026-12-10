@@ -12,7 +12,7 @@ The processes share application code, not memory. Scale or restart MCP replicas 
 
 ## Quick start
 
-This community-maintained project is unaffiliated with Laravel. The initial release is experimental and the crate is not yet published. Install from this checkout with Rust 1.100.1 and `rustfmt`:
+This community-maintained project is unaffiliated with Laravel. The crate is not yet published. Install from this checkout on Linux with Rust 1.100.1 and `rustfmt`:
 
 ```sh
 cargo install --path . --locked
@@ -50,7 +50,7 @@ Each tool invocation enters a fresh Laravel context with access to application s
 | `src/mcp/` | `rmcp` server, runtime limits, app-owned authentication seam and tool router |
 | `src/mcp/tools/` | Native tool definitions; implement the generated placeholders here |
 | `tests/mcp_smoke.rs` | Discovery and invocation through the official SDK |
-| `.laravel-mcp.toml` | Installed template revision and baseline metadata |
+| `.laravel-mcp.toml` | Template provenance and supported dependency versions |
 
 Review and commit the generated code, manifest and lockfile in your app. It builds without Laravel MCP Kit installed. `init` preserves existing edits; it does not upgrade templates. See the [installation and recovery guide](docs/installation.md) for conflict handling and interrupted writes.
 
