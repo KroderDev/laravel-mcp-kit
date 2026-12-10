@@ -1,0 +1,11 @@
+use rmcp::{tool, tool_router};
+
+use super::Server;
+
+#[tool_router(router = __TOOL___routes, vis = "pub(super)")]
+impl Server {
+    #[tool(description = "Starter tool; replace this description and implementation")]
+    fn __TOOL__(&self) -> String {
+        "Tool implementation pending".to_owned()
+    }
+}

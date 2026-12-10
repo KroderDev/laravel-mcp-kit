@@ -1,0 +1,5 @@
+/target/
+/.laravel-mcp-recovery/
+.env
+.env.*
+!.env.example

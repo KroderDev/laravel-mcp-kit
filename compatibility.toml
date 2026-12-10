@@ -1,0 +1,5 @@
+# Only update this row after testing both official scaffold variants.
+laravel = "0.3.0"
+rmcp = "3.13.0"
+# https://github.com/laravel/rust (official v0.3.0 scaffold)
+scaffold-revision = "fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2"
