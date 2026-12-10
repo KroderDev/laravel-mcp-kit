@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use laravel::Application;
 use rmcp::{
@@ -8,6 +8,7 @@ use rmcp::{
     service::RequestContext,
     tool_handler,
 };
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
 use super::{context, error, tools};
@@ -16,13 +17,25 @@ use super::{context, error, tools};
 pub(super) struct Server {
     app: Application,
     stopping: CancellationToken,
+    slots: Arc<Semaphore>,
     deadline: Duration,
     tool_router: ToolRouter<Self>,
 }
 
 impl Server {
-    pub(super) fn new(app: Application, stopping: CancellationToken, deadline: Duration) -> Self {
-        Self { app, stopping, deadline, tool_router: tools::router() }
+    pub(super) fn new(
+        app: Application,
+        stopping: CancellationToken,
+        slots: Arc<Semaphore>,
+        deadline: Duration,
+    ) -> Self {
+        Self {
+            app,
+            stopping,
+            slots,
+            deadline,
+            tool_router: tools::router(),
+        }
     }
 }
 
@@ -37,6 +50,11 @@ impl ServerHandler for Server {
         request: CallToolRequestParams,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
+        // A progress notification may return SSE headers before the tool completes.
+        // Hold this separate permit across the entire application future.
+        let Ok(_permit) = self.slots.try_acquire() else {
+            return error::tool_failure("MCP tool capacity exhausted");
+        };
         let cancelled = ctx.ct.clone();
         let call = ToolCallContext::new(self, request, ctx);
         tokio::select! {

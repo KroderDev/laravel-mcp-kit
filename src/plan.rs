@@ -90,19 +90,21 @@ impl Plan {
                     path.parent().context("planned file has no parent")?,
                     &mut dirs,
                 )?;
+                change.check_original(project)?;
                 replace(&path, &change.after, change.before.is_some())?;
                 applied.push(change);
             }
-            verify()
+            verify()?;
+            for change in &self.0 {
+                change.check_installed(project)?;
+            }
+            Ok(())
         })();
         if let Err(error) = result {
+            let mut conflicts = Vec::new();
             for change in applied.into_iter().rev() {
                 let restore = || -> Result<()> {
-                    ensure!(
-                        project.read(&change.path)?.as_deref() == Some(&change.after),
-                        "{} changed after it was written",
-                        change.path
-                    );
+                    change.check_installed(project)?;
                     let path = project.root.join(&change.path);
                     match &change.before {
                         Some(before) => replace(&path, before, true)?,
@@ -111,11 +113,18 @@ impl Plan {
                     Ok(())
                 };
                 if let Err(rollback) = restore() {
-                    return Err(error.context(format!(
-                        "rollback stopped: {rollback:#}; review backups in {}",
-                        journal.display()
-                    )));
+                    conflicts.push(format!("{}: {rollback:#}", change.path));
                 }
+            }
+            if !conflicts.is_empty() {
+                return Err(anyhow::Error::context(
+                    error,
+                    format!(
+                        "rollback incomplete; preserved conflicting files; review {}:\n{}",
+                        journal.display(),
+                        conflicts.join("\n")
+                    ),
+                ));
             }
             for dir in dirs.into_iter().rev() {
                 // Only remove directories we created, and only while they remain empty.
@@ -131,30 +140,54 @@ impl Plan {
 
     fn check_originals(&self, project: &Project) -> Result<()> {
         for change in &self.0 {
-            ensure!(
-                project.read(&change.path)? == change.before,
-                "{} changed since planning; retry from the new source",
-                change.path
-            );
+            change.check_original(project)?;
         }
         Ok(())
     }
 
     fn backup(&self, project: &Project, journal: &Path) -> Result<()> {
         let mut list = String::from(
-            "Review the project and restore originals from before/ if rolling back.\nOnly remove planned new files after confirming you do not need their contents.\n\n",
+            "Stop other kit commands before recovering. Project writes start only after this file is written.\n\nCompare each live file with after/ (planned output) and before/ (originals).\nIf live matches after/, restore from before/ or remove a planned new file.\nLeave already-restored files alone. Merge or retain any divergent edits manually.\nRemove this directory only after reviewing every path.\n\n",
         );
         for change in &self.0 {
-            if change.before.is_some() {
+            change.check_original(project)?;
+            let planned = journal.join("after").join(&change.path);
+            fs::create_dir_all(planned.parent().context("snapshot path has no parent")?)?;
+            fs::write(planned, &change.after)?;
+            if let Some(before) = &change.before {
                 let backup = journal.join("before").join(&change.path);
                 fs::create_dir_all(backup.parent().context("backup path has no parent")?)?;
-                fs::copy(project.root.join(&change.path), backup)?;
+                fs::write(&backup, before)?;
+                fs::set_permissions(
+                    backup,
+                    fs::metadata(project.root.join(&change.path))?.permissions(),
+                )?;
                 list.push_str(&format!("restore {}\n", change.path));
             } else {
                 list.push_str(&format!("review/remove {}\n", change.path));
             }
         }
         fs::write(journal.join("RECOVER.txt"), list)?;
+        Ok(())
+    }
+}
+
+impl Change {
+    fn check_original(&self, project: &Project) -> Result<()> {
+        ensure!(
+            project.read(&self.path)? == self.before,
+            "{} changed since planning; retry from the new source",
+            self.path
+        );
+        Ok(())
+    }
+
+    fn check_installed(&self, project: &Project) -> Result<()> {
+        ensure!(
+            project.read(&self.path)?.as_deref() == Some(&self.after),
+            "{} changed after it was written",
+            self.path
+        );
         Ok(())
     }
 }

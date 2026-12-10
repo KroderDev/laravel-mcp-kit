@@ -1,12 +1,15 @@
 # Contributing
 
-[`rust-toolchain.toml`](rust-toolchain.toml) selects Rust stable with `rustfmt` and `clippy`. The generated-app checks also need Git, Bash, and Python 3.11 or newer. Tests fetch crates from crates.io and the official Laravel scaffold from GitHub.
+[`rust-toolchain.toml`](rust-toolchain.toml) pins the verified Rust toolchain with `rustfmt` and `clippy`. The generated-app checks also need Git, Bash, and Python 3.11 or newer. Tests fetch crates from crates.io and the official Laravel scaffold from GitHub. For the shell fixture, export the same active `RUSTUP_TOOLCHAIN` before it enters the scaffold directory.
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+cargo package --list
+cargo package --locked
 cargo build --locked
+export RUSTUP_TOOLCHAIN="$(rustup show active-toolchain | cut -d ' ' -f 1)"
 PATH="$PWD/target/debug:$PATH" bash fixtures/laravel/verify.sh
 ```
 
@@ -26,4 +29,8 @@ For ordinary CLI dependency updates, use `cargo update` and review the `Cargo.lo
 
 ## Licensing and releases
 
-Contributions to this project and the original templates are accepted under the [MIT license](LICENSE). Verify provenance and redistribution terms before bringing in external code. Before a first release, re-check the provisional crate name and package contents, review the matrix, and deliberately enable publishing.
+Contributions to this project and the original templates are accepted under the [MIT license](LICENSE). Verify provenance and redistribution terms before bringing in external code. Use [Conventional Commits](https://www.conventionalcommits.org/) so Release Please can generate release notes and update the Cargo versions. Do not edit `CHANGELOG.md` manually.
+
+Maintainers run [Release Please](.github/workflows/release-please.yml) on `main` with `create_release` unchecked to open or refresh the release PR. Verify its exact candidate against the [release gate](docs/release-review.md#release-gate). Once approved and merged, rerun with `create_release` checked to create the tag and GitHub release. The workflow never publishes to crates.io.
+
+Before the first dispatch, configure a repository-scoped `RELEASE_PLEASE_TOKEN` with access to contents, issues and pull requests if needed to allow PR creation or trigger the required checks. The built-in token fallback requires the repository to allow Actions to create PRs and may not trigger CI automatically. Check that CI ran before merging the release PR.

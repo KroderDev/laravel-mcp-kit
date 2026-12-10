@@ -6,7 +6,7 @@ use laravel::{
 
 use crate::{config::mcp::Mcp, mcp::runtime};
 
-/// Serve MCP tools over a dedicated loopback Streamable HTTP listener.
+/// Serve MCP tools over a dedicated Streamable HTTP listener.
 #[command("mcp:serve", long_running)]
 pub async fn serve(
     app: &Application,

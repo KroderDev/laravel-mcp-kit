@@ -7,7 +7,7 @@ Status: Accepted for template v1.
 - Embed versioned templates into the Cargo subcommand. Generate ordinary application modules and native `rmcp` routers; generated code has no connection to this repository at runtime. The marker identifies the template generation, not a checksum or ownership claim over the application.
 - Discover projects and the resolved dependency graph through Cargo metadata. Preserve existing lock identities; stage a prospective manifest and lock in an isolated directory; edit TOML structurally. Reject configurations the isolated resolution cannot reproduce rather than silently upgrading or downgrading the project.
 - Use `syn` to recognize the supported scaffold and tool router. Insert localized edits without reprinting handwritten code. Conflicting unmarked files or registrations require manual reconciliation. A marked installation is not regenerated.
-- Compute the complete plan before writing. Check the original files, journal backups locally, and persist changes per file. Revert those changes if compilation fails unless another writer modified a planned file. `--dry-run` shows the plan without applying it or building the project.
+- Compute the complete plan before writing. Journal both the original and planned content before applying, recheck before each write, persist per file, and recheck after compilation. On failure revert each unchanged installed path independently, leaving conflicting files and the journal for manual recovery. `--dry-run` shows the plan without applying it or building the project.
 
 ## Consequences
 

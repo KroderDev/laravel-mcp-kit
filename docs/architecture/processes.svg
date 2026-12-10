@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="420" viewBox="0 0 840 420" role="img" aria-labelledby="title desc">
+  <title id="title">One Laravel application, independently scalable processes</title>
+  <desc id="desc">The application and bootstrap definition are shared source. The HTTP, MCP, and queue commands run in separate processes. Each replica owns its container, runtime, and lifecycle. HTTP and MCP own their listeners. The illustrated topology has two HTTP, three MCP, and two worker pods.</desc>
+  <rect x="1" y="1" width="838" height="418" rx="20" fill="#f8fafc" stroke="#cbd5e1"/>
+  <g font-family="system-ui, -apple-system, sans-serif" text-anchor="middle" fill="#1e293b">
+    <rect x="215" y="22" width="410" height="70" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="420" y="51" font-size="21" font-weight="700">Laravel Rust application</text>
+    <text x="420" y="76" font-size="15">Models · Policies · Services · Config</text>
+    <path d="M420 92v14M420 150v18M156 191v-23h528v23M420 168v23" fill="none" stroke="#64748b" stroke-width="2"/>
+    <rect x="215" y="106" width="410" height="44" rx="10" fill="#e2e8f0" stroke="#94a3b8"/>
+    <text x="420" y="134" font-size="17" font-weight="650">Shared bootstrap definition</text>
+
+    <rect x="34" y="191" width="244" height="147" rx="12" fill="#fff1f0" stroke="#f0a6a0"/>
+    <rect x="298" y="191" width="244" height="147" rx="12" fill="#e8f7f2" stroke="#80c5b0"/>
+    <rect x="562" y="191" width="244" height="147" rx="12" fill="#f1f5f9" stroke="#a8b5c4"/>
+    <g font-size="19" font-weight="700">
+      <text x="156" y="218" fill="#9f302a">Laravel HTTP</text>
+      <text x="420" y="218" fill="#096351">MCP · rmcp + Laravel</text>
+      <text x="684" y="218" fill="#334155">Laravel queue worker</text>
+    </g>
+    <g font-family="ui-monospace, monospace" font-size="15" font-weight="650">
+      <text x="156" y="243" fill="#9f302a">serve</text>
+      <text x="420" y="243" fill="#096351">mcp:serve</text>
+      <text x="684" y="243" fill="#334155">queue:work</text>
+    </g>
+    <g font-size="15">
+      <text x="156" y="270">HTTP listener</text>
+      <text x="420" y="270">MCP listener</text>
+      <text x="684" y="270">Queue consumer</text>
+    </g>
+    <g fill="#ffffff">
+      <rect x="85" y="287" width="66" height="31" rx="7" stroke="#f0a6a0"/>
+      <rect x="161" y="287" width="66" height="31" rx="7" stroke="#f0a6a0"/>
+      <rect x="311" y="287" width="66" height="31" rx="7" stroke="#80c5b0"/>
+      <rect x="387" y="287" width="66" height="31" rx="7" stroke="#80c5b0"/>
+      <rect x="463" y="287" width="66" height="31" rx="7" stroke="#80c5b0"/>
+      <rect x="613" y="287" width="66" height="31" rx="7" stroke="#a8b5c4"/>
+      <rect x="689" y="287" width="66" height="31" rx="7" stroke="#a8b5c4"/>
+    </g>
+    <g font-size="14" font-weight="600">
+      <text x="118" y="307">Pod 1</text><text x="194" y="307">Pod 2</text>
+      <text x="344" y="307">Pod 1</text><text x="420" y="307">Pod 2</text><text x="496" y="307">Pod 3</text>
+      <text x="646" y="307">Pod 1</text><text x="722" y="307">Pod 2</text>
+    </g>
+    <text x="420" y="366" font-size="16" font-weight="650">Each replica owns its Laravel container, Tokio runtime and lifecycle.</text>
+    <text x="420" y="391" font-size="15" fill="#475569">Independent scaling · Illustrative pod counts</text>
+  </g>
+</svg>
