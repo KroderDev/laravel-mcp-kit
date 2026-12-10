@@ -4,6 +4,8 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 destination=${1:?usage: bash add-probe.sh INITIALIZED_FIXTURE}
 git -C "$destination" apply "$here/reference.patch"
 cp "$here/probe.rs" "$destination/src/mcp/tools/probe.rs"
+mkdir -p "$destination/tests/support"
+cp "$here/mcp_process.rs" "$destination/tests/support/mcp_process.rs"
 cp "$here/context_test.rs" "$destination/tests/mcp_context.rs"
 cp "$here/runtime_test.rs" "$destination/tests/mcp_runtime.rs"
 python3 - "$destination/src/app.rs" <<'PY'

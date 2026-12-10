@@ -52,30 +52,16 @@ fn invoke(call: &syn::ExprCall, module: &str, function: &str) -> bool {
         && path.path.segments.iter().all(|s| s.arguments.is_none())
 }
 
-pub fn module(source: &str, path: &str, declaration: &str, installed: bool) -> Result<String> {
+pub fn add_module(source: &str, path: &str, declaration: &str) -> Result<String> {
     let syntax = syn::parse_file(source).with_context(|| format!("parsing {path}"))?;
-    let entries: Vec<_> = syntax
-        .items
-        .iter()
-        .filter_map(|item| match item {
-            Item::Mod(module) if module.ident == "mcp" => Some(module),
-            _ => None,
-        })
-        .collect();
-    if installed {
-        ensure!(
-            matches!(entries.as_slice(), [m] if m.content.is_none() && m.attrs.is_empty()
-            && (matches!(m.vis, syn::Visibility::Public(_)) || !declaration.starts_with("pub "))),
-            "expected `{declaration}` in {path}"
-        );
-        Ok(source.into())
-    } else {
-        ensure!(
-            entries.is_empty(),
-            "existing `mcp` module in {path}; no changes made"
-        );
-        Ok(append(source, declaration))
-    }
+    ensure!(
+        !syntax
+            .items
+            .iter()
+            .any(|item| matches!(item, Item::Mod(m) if m.ident == "mcp")),
+        "existing `mcp` module in {path}; no changes made"
+    );
+    Ok(append(source, declaration))
 }
 
 fn append(source: &str, line: &str) -> String {
@@ -88,7 +74,42 @@ fn append(source: &str, line: &str) -> String {
     format!("{source}{separator}{line}{newline}")
 }
 
-pub fn register_tool(source: &str, name: Option<&str>) -> Result<(String, BTreeSet<String>)> {
+pub fn add_tool(project: &Project, name: &str) -> Result<(String, String)> {
+    for (path, names) in [
+        ("src/lib.rs", &["mcp"][..]),
+        ("src/mcp/mod.rs", &["server", "tools"][..]),
+    ] {
+        let syntax =
+            syn::parse_file(&project.require(path)?).with_context(|| format!("parsing {path}"))?;
+        for name in names {
+            ensure!(syntax.items.iter().any(|item| matches!(item, Item::Mod(m) if m.ident == *name && m.content.is_none() && m.attrs.is_empty())),
+                "expected an unconditional external `{name}` module in {path}");
+        }
+    }
+    // A tools module can survive a refactor that switches the server to a different router.
+    let server = syn::parse_file(&project.require("src/mcp/server.rs")?)
+        .context("parsing src/mcp/server.rs")?;
+    ensure!(server.items.iter().any(|item| {
+        let Item::Impl(imp) = item else { return false };
+        imp.trait_.is_none() && imp.attrs.is_empty()
+            && matches!(&*imp.self_ty, syn::Type::Path(path) if path.qself.is_none() && path.path.is_ident("Server"))
+            && imp.items.iter().any(|item| {
+                let syn::ImplItem::Fn(f) = item else { return false };
+                f.sig.ident == "new" && f.attrs.is_empty()
+                    && matches!(f.block.stmts.last(), Some(Stmt::Expr(Expr::Struct(init), None))
+                        if init.path.is_ident("Self") && init.fields.iter().any(|field|
+                            matches!(&field.member, syn::Member::Named(field) if field == "tool_router")
+                            && matches!(&field.expr, Expr::Call(call) if invoke(call, "tools", "router"))))
+            })
+    }), "expected `Server::new` to use `tools::router()` in src/mcp/server.rs");
+
+    let original = project.require(TOOLS)?;
+    let (updated, modules) = register_tool(&original, name)?;
+    check_tool_names(project, modules, name)?;
+    Ok((original, updated))
+}
+
+fn register_tool(source: &str, name: &str) -> Result<(String, BTreeSet<String>)> {
     let syntax = syn::parse_file(source).with_context(|| format!("parsing {TOOLS}"))?;
     let mut modules = BTreeSet::new();
     let mut router = None;
@@ -113,10 +134,19 @@ pub fn register_tool(source: &str, name: Option<&str>) -> Result<(String, BTreeS
     let expr = router.with_context(|| format!("missing router function in {TOOLS}"))?;
     let mut left = expr;
     let mut routes = BTreeSet::new();
-    while let Expr::Binary(binary) = left {
-        let Expr::Call(call) = binary.right.as_ref() else {
+    loop {
+        let (route, rest) = match left {
+            Expr::Binary(binary) if matches!(binary.op, syn::BinOp::Add(_)) => {
+                (binary.right.as_ref(), Some(binary.left.as_ref()))
+            }
+            _ => (left, None),
+        };
+        let Expr::Call(call) = route else {
             anyhow::bail!("unsupported router composition in {TOOLS}");
         };
+        if rest.is_none() && invoke(call, "ToolRouter", "new") {
+            break;
+        }
         let Expr::Path(path) = call.func.as_ref() else {
             anyhow::bail!("unsupported router call in {TOOLS}");
         };
@@ -131,20 +161,16 @@ pub fn register_tool(source: &str, name: Option<&str>) -> Result<(String, BTreeS
             .strip_suffix("_routes")
             .context("expected `Server::<module>_routes()`")?;
         ensure!(
-            matches!(binary.op, syn::BinOp::Add(_))
-                && invoke(call, "Server", &function)
-                && routes.insert(tool.to_owned()),
+            invoke(call, "Server", &function) && routes.insert(tool.to_owned()),
             "expected unique native `Server::<module>_routes()` registrations in {TOOLS}"
         );
-        left = &binary.left;
+        let Some(rest) = rest else { break };
+        left = rest;
     }
     ensure!(
-        matches!(left, Expr::Call(call) if invoke(call, "ToolRouter", "new")) && modules == routes,
+        modules == routes,
         "tool modules and native rmcp router registrations do not match in {TOOLS}"
     );
-    let Some(name) = name else {
-        return Ok((source.into(), modules));
-    };
     ensure!(
         !modules.contains(name),
         "tool module `{name}` is already registered"
@@ -243,7 +269,7 @@ impl<'ast> Visit<'ast> for Registrations {
     }
 }
 
-pub fn command_conflicts(project: &Project, installed: bool) -> Result<()> {
+pub fn integration_present(project: &Project) -> Result<bool> {
     let mut registrations = Registrations::default();
     fn scan(dir: &Path, registrations: &mut Registrations) -> Result<()> {
         for entry in fs::read_dir(dir)? {
@@ -265,20 +291,28 @@ pub fn command_conflicts(project: &Project, installed: bool) -> Result<()> {
         Ok(())
     }
     scan(&project.root.join("src"), &mut registrations)?;
-    let expected = usize::from(installed);
+    let has_rmcp = project
+        .package
+        .dependencies
+        .iter()
+        .any(|dep| dep.name == "rmcp" || dep.rename.as_deref() == Some("rmcp"));
+    if !has_rmcp && registrations.commands == 0 {
+        return Ok(false);
+    }
     ensure!(
-        registrations.commands == expected,
-        "found {} registrations of `mcp:serve` in src/; expected {expected}",
-        registrations.commands
+        has_rmcp && registrations.commands == 1,
+        "conflicting or incomplete MCP integration: found {} registrations of `mcp:serve` in src/ and {}; review the dependency and command manually",
+        registrations.commands,
+        if has_rmcp {
+            "an rmcp dependency"
+        } else {
+            "no rmcp dependency"
+        },
     );
-    Ok(())
+    Ok(true)
 }
 
-pub fn check_tool_names(
-    project: &Project,
-    modules: BTreeSet<String>,
-    new: Option<&str>,
-) -> Result<()> {
+fn check_tool_names(project: &Project, modules: BTreeSet<String>, new: &str) -> Result<()> {
     let mut registrations = Registrations::default();
     for module in modules {
         let flat = format!("src/mcp/tools/{module}.rs");
@@ -300,11 +334,9 @@ pub fn check_tool_names(
             "duplicate rmcp tool name `{tool}`"
         );
     }
-    if let Some(new) = new {
-        ensure!(
-            !unique.contains(new),
-            "an rmcp tool named `{new}` already exists"
-        );
-    }
+    ensure!(
+        !unique.contains(new),
+        "an rmcp tool named `{new}` already exists"
+    );
     Ok(())
 }

@@ -6,6 +6,36 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 python3 "$here/prepare.py" "$work/app" "$@"
 cd -- "$work/app"
+cp Cargo.toml "$work/scaffold.toml"
+assert_source_only() {
+    test ! -e .laravel-mcp.toml && test ! -e .laravel-mcp-recovery
+    test ! -e tests/mcp_smoke.rs && test ! -e tests/support/mcp_process.rs
+    python3 - "$work/scaffold.toml" <<'PY'
+import sys
+import tomllib
+
+with open("Cargo.toml", "rb") as manifest:
+    cargo = tomllib.load(manifest)
+with open(sys.argv[1], "rb") as manifest:
+    scaffold = tomllib.load(manifest)
+assert set(cargo["dependencies"]["rmcp"]["features"]) == {
+    "macros", "server", "transport-streamable-http-server",
+}
+assert cargo.get("dev-dependencies") == scaffold.get("dev-dependencies")
+assert cargo["dependencies"].keys() - scaffold["dependencies"].keys() <= {
+    "rmcp", "tokio", "tokio-util", "tracing",
+}
+PY
+}
+
+enable_sdk_tests() {
+    local sdk
+    sdk=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["dependencies"]["rmcp"]["version"])')
+    # The SDK HTTP client requires a Rustls provider even for the loopback test client.
+    cargo add --dev --no-default-features "rmcp@$sdk" --features transport-streamable-http-client-reqwest
+    cargo add --dev --no-default-features rustls@0.23 --features ring
+}
+
 if [[ "${1:-}" == --stock ]]; then
     cp Cargo.lock "$work/lock.before"
     cargo laravel-mcp init
@@ -21,6 +51,27 @@ def locked(path):
 removed = locked(sys.argv[1]) - locked(sys.argv[2])
 assert not removed, removed
 PY
+    assert_source_only
+    kit=$(command -v cargo-laravel-mcp)
+    # Build with the installed production features and the scaffold tool off PATH.
+    python3 - "$kit" <<'PY'
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+env = os.environ.copy()
+kit_dir = Path(sys.argv[1]).parent.resolve()
+env["PATH"] = os.pathsep.join(p for p in os.get_exec_path() if Path(p).resolve() != kit_dir)
+assert shutil.which("cargo-laravel-mcp", path=env["PATH"]) is None
+subprocess.run(["cargo", "build", "--locked"], env=env, check=True)
+subprocess.run(["cargo", "run", "--locked", "--", "mcp:serve", "--check"], env=env, check=True)
+PY
+    enable_sdk_tests
+    mkdir -p tests/support
+    cp "$here/mcp_smoke.rs" tests/mcp_smoke.rs
+    cp "$here/mcp_process.rs" tests/support/mcp_process.rs
     cargo test --locked --test mcp_smoke
     exit 0
 fi
@@ -79,18 +130,10 @@ test ! -e Cargo.lock && test ! -e .laravel-mcp.toml && test ! -e .laravel-mcp-re
 cp "$work/lib.clean" src/lib.rs
 
 cargo laravel-mcp init
+assert_source_only
 grep -F 'Permission is hereby granted' src/mcp/LICENSE-MIT
-python3 - <<'PY'
-import tomllib
-
-with open(".laravel-mcp.toml", "rb") as marker:
-    assert tomllib.load(marker) == dict(
-        template_revision="r1", laravel_version="0.3.0", rmcp_version="3.13.0",
-    )
-PY
-cp .laravel-mcp.toml "$work/marker.before"
 cargo laravel-mcp doctor >"$work/doctor"
-grep -F 'OK: template r1, resolved Laravel Rust 0.3.0, rmcp 3.13.0' "$work/doctor"
+grep -F 'OK: resolved Laravel Rust 0.3.0, rmcp 3.13.0' "$work/doctor"
 if MCP_BIND=0.0.0.0:8081 MCP_ALLOW_REMOTE=true MCP_ALLOWED_HOSTS=localhost cargo laravel-mcp doctor >"$work/doctor" 2>&1; then
     exit 1
 fi
@@ -101,11 +144,34 @@ cp src/mcp/tools/example.rs "$work/example.before"
 cargo laravel-mcp init >"$work/repeat"
 grep -F 'No changes; existing source retained' "$work/repeat"
 cmp src/mcp/tools/example.rs "$work/example.before"
-cmp .laravel-mcp.toml "$work/marker.before"
+assert_source_only
 cargo laravel-mcp doctor >"$work/customized"
 grep -F 'OK: application builds and MCP configuration is valid' "$work/customized"
 
+enable_sdk_tests
 bash "$here/add-probe.sh" "$work/app"
+
+# A manually composed router need not follow the generator's naming or layout.
+cp src/mcp/tools/mod.rs "$work/router.native"
+cp src/mcp/tools/probe.rs "$work/probe.native"
+python3 - <<'PY'
+from pathlib import Path
+
+for path in map(Path, ("src/mcp/tools/mod.rs", "src/mcp/tools/probe.rs")):
+    path.write_text(path.read_text().replace("probe_routes", "application_routes"))
+PY
+cp src/mcp/tools/mod.rs "$work/router.manual"
+cargo laravel-mcp doctor >"$work/manual-doctor"
+grep -F 'OK: application builds and MCP configuration is valid' "$work/manual-doctor"
+if cargo laravel-mcp add tool Sample >"$work/manual-add" 2>&1; then
+    exit 1
+fi
+grep -F 'compose its routes manually' "$work/manual-add"
+cmp src/mcp/tools/mod.rs "$work/router.manual"
+test ! -e src/mcp/tools/sample.rs && test ! -e .laravel-mcp-recovery
+cp "$work/router.native" src/mcp/tools/mod.rs
+cp "$work/probe.native" src/mcp/tools/probe.rs
+
 cp build.rs "$work/build.clean"
 cp src/mcp/tools/mod.rs "$work/router.clean"
 cp "$here/concurrent_edit.rs" build.rs

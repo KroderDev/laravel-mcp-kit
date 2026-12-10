@@ -12,7 +12,6 @@ pub fn configure(doc: &mut DocumentMut) -> Result<()> {
     let runtime = table(doc, "dependencies")?;
     insert(runtime, "rmcp", &rmcp, false, compat::SERVER)?;
     ensure_dependency(runtime, "tokio-util", "0.7", &["rt"])?;
-    ensure_dependency(runtime, "serde", "1", &["derive"])?;
     ensure_dependency(runtime, "tokio", "1", &["macros", "net", "sync", "time"])?;
     // Laravel already installs the subscriber; suppress tracing's default attributes feature.
     if !runtime.contains_key("tracing") {
@@ -21,37 +20,6 @@ pub fn configure(doc: &mut DocumentMut) -> Result<()> {
         ensure_dependency(runtime, "tracing", "0.1", &["std"])?;
     }
 
-    let dev = table(doc, "dev-dependencies")?;
-    insert(dev, "rmcp", &rmcp, false, compat::CLIENT)?;
-    // Laravel enables reqwest without a TLS provider; the SDK smoke test requires one.
-    ensure_dependency(dev, "rustls", "0.23", &["ring"])?;
-    Ok(())
-}
-
-pub fn validate(doc: &DocumentMut) -> Result<()> {
-    for (section, required) in [
-        ("dependencies", compat::SERVER),
-        ("dev-dependencies", compat::CLIENT),
-    ] {
-        let dep = doc
-            .get(section)
-            .and_then(|table| table.get("rmcp"))
-            .with_context(|| format!("missing rmcp in [{section}]"))?;
-        let entry = dep
-            .as_table_like()
-            .with_context(|| format!("declare rmcp with explicit features in [{section}]"))?;
-        for feature in required {
-            ensure!(
-                entry
-                    .get("features")
-                    .and_then(Item::as_array)
-                    .is_some_and(|values| values
-                        .iter()
-                        .any(|value| value.as_str() == Some(feature))),
-                "declare rmcp feature `{feature}` in [{section}]"
-            );
-        }
-    }
     Ok(())
 }
 
@@ -98,7 +66,7 @@ fn ensure_dependency(
     features: &[&str],
 ) -> Result<()> {
     let Some(item) = table.get_mut(name) else {
-        return insert(table, name, version, name != "rustls", features);
+        return insert(table, name, version, true, features);
     };
     // Don't rewrite existing requirements or default feature selections.
     if let Some(requirement) = item.as_value().and_then(Value::as_str) {

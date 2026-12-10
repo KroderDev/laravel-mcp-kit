@@ -1,5 +1,4 @@
 # Verify both official scaffold variants when changing this baseline.
-template-revision = "r1"
 laravel = "0.3.0"
 rmcp = "3.13.0"
 # https://github.com/laravel/rust (official v0.3.0 scaffold)

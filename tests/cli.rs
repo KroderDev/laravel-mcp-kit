@@ -56,9 +56,6 @@ fn write(root: &Path, name: &str, content: &str) {
     fs::write(path, content).unwrap();
 }
 
-const MARKER: &str =
-    "template_revision = 'r1'\nlaravel_version = '0.3.0'\nrmcp_version = '3.13.0'\n";
-
 fn init(root: &Path) -> Output {
     cli(root, &["init", "--dry-run"])
 }
@@ -125,46 +122,30 @@ fn incomplete_active_journal_is_preserved_without_assuming_no_writes() {
 }
 
 #[test]
-fn unsupported_installations_are_left_untouched() {
+fn a_partial_integration_is_left_untouched() {
     let fixture = project("*");
     let root = fixture.path();
     let path = "src/mcp/tools/example.rs";
     let custom_source = "// Application-owned customization\n";
     write(root, path, custom_source);
-    for marker in [
-        MARKER.replace("'r1'", "'unknown'"),
-        MARKER.replace("'3.13.0'", "'9.0.0'"),
-        "invalid TOML".to_owned(),
-    ] {
-        write(root, ".laravel-mcp.toml", &marker);
-        for args in [&["doctor"][..], &["init"], &["add", "tool", "Sample"]] {
-            let output = cli(root, args);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            assert!(
-                !output.status.success() && stderr.contains("unsupported installation marker"),
-                "{stderr}"
-            );
-            assert_eq!(fs::read_to_string(root.join(path)).unwrap(), custom_source);
-            assert_eq!(
-                fs::read_to_string(root.join(".laravel-mcp.toml")).unwrap(),
-                marker
-            );
-            assert!(!root.join(".laravel-mcp-recovery").exists());
-        }
+    let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap()
+        + "mcp_sdk = { package = 'rmcp', version = '3' }\n";
+    write(root, "Cargo.toml", &manifest);
+    for args in [&["doctor"][..], &["init"], &["add", "tool", "Sample"]] {
+        let output = cli(root, args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("found 0 registrations of `mcp:serve`"),
+            "{stderr}"
+        );
+        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), custom_source);
+        assert_eq!(
+            fs::read_to_string(root.join("Cargo.toml")).unwrap(),
+            manifest
+        );
+        assert!(!root.join(".laravel-mcp-recovery").exists());
     }
     assert!(!root.join("Cargo.lock").exists());
-}
-
-#[test]
-fn doctor_checks_live_requirements_for_a_recognized_installation() {
-    let fixture = project("=0.0.0");
-    let root = fixture.path();
-    write(root, ".laravel-mcp.toml", MARKER);
-    let output = cli(root, &["doctor"]);
-    assert!(!output.status.success());
-    assert!(
-        String::from_utf8_lossy(&output.stderr).contains("unsupported Laravel Rust requirement")
-    );
 }
 
 #[test]

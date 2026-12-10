@@ -28,8 +28,6 @@ pub const FILES: &[(&str, &str)] = embedded![
     "src/mcp/server.rs",
     "src/mcp/tools/mod.rs",
     "src/mcp/tools/example.rs",
-    "tests/mcp_smoke.rs",
-    "tests/support/mcp_process.rs",
 ];
 
 pub fn tool_name(name: &str) -> Result<String> {
@@ -69,6 +67,6 @@ pub fn format(project: &Project, source: &str) -> Result<String> {
     let formatted =
         String::from_utf8(result.stdout).context("rustfmt returned non-UTF-8 source")?;
     Ok(format!(
-        "// SPDX-License-Identifier: MIT\n// Laravel MCP Kit template; notice: src/mcp/LICENSE-MIT.\n\n{formatted}"
+        "// SPDX-License-Identifier: MIT\n// Copyright notice and license: src/mcp/LICENSE-MIT.\n\n{formatted}"
     ))
 }

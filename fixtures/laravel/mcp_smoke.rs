@@ -1,4 +1,4 @@
-use rmcp::{ServiceExt, model::CallToolRequestParams, transport::StreamableHttpClientTransport};
+use rmcp::{ServiceExt, model::CallToolRequestParams, serde_json, transport::StreamableHttpClientTransport};
 
 #[path = "support/mcp_process.rs"]
 mod mcp_process;

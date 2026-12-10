@@ -2,19 +2,15 @@
 
 Use `cargo laravel-mcp init --dry-run` from a clean application working tree. It previews source, manifest, and lockfile changes without applying them or building the app. Cargo may still populate its cache. Initialization refuses resolutions that discard existing locked dependency identities.
 
-Automatic installation targets the [supported standalone scaffold](../README.md#compatibility). Commit the generated files and `.laravel-mcp.toml` in your app; re-running `init` preserves customized source. Only run installation or `doctor` on apps you trust: Cargo can execute build scripts, and `doctor` also boots application providers.
+Automatic installation targets the [supported standalone scaffold](../README.md#compatibility). Commit the application source, its MIT notice, and Cargo changes. You can uninstall the CLI as soon as you finish. Only run these commands on apps you trust: Cargo can execute build scripts, and `doctor` also boots application providers.
 
-## Installation identity
+## Recognizing an integration
 
-The canonical `0.1.0` baseline writes:
+- `init` checks for an `rmcp` dependency and a literal `mcp:serve` Laravel command registration under `src/`. With both present and Streamable HTTP enabled in the locked graph, it leaves the project untouched. Partial or conflicting evidence is an error. With neither, it checks the scaffold and refuses existing modules or files that would collide with the new source.
+- `doctor` reports the actual resolved versions and checks the transport feature, production and test-target compilation, and `mcp:serve --check`. A manual integration can use different modules, bootstrap code, router composition, or dependency versions. Its check mode must validate settings and exit without binding. The kit's own fixtures exercise wire behavior; `doctor` does not start a listening server or test tools.
+- `add tool` edits the recognizable composition in `src/mcp/tools/mod.rs`: unconditional external modules under `src/mcp`, a `Server` wired to `tools::router()`, and a sum of native `Server::<module>_routes()` calls. If the shape differs, add the `#[tool]` and compose its `#[tool_router]` routes manually. No registration outside normal Rust and rmcp is required.
 
-```toml
-template_revision = "r1"
-laravel_version = "0.3.0"
-rmcp_version = "3.13.0"
-```
-
-The marker identifies the source baseline and supported dependencies, not the contents of the generated files. Keep it when customizing source. `doctor` checks the live dependency graph, integration, compilation, and application configuration. Unsupported markers are refused without changes to the app; review the integration manually.
+The CLI works on standalone apps with the `app` library and one binary at the usual scaffold paths. Source inspection is not Rust name resolution or macro expansion. For example, a renamed command attribute or generated registration may not be recognized; when that happens, work directly in the application. Dependency information stays in Cargo: the manifest declares requirements, the lockfile records the resolution, and `cargo metadata --locked` reports the graph and features.
 
 ## How writes are coordinated
 

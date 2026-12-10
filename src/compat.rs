@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, sync::LazyLock};
 
 use anyhow::{Context, Result, ensure};
-use cargo_metadata::{DependencyKind, Metadata, semver::Version};
+use cargo_metadata::{DependencyKind, Metadata, Package, semver::Version};
 use toml_edit::DocumentMut;
 
 use crate::project::Project;
@@ -11,12 +11,6 @@ static BASELINE: LazyLock<DocumentMut> = LazyLock::new(|| {
         .parse()
         .expect("valid embedded compatibility baseline")
 });
-
-pub fn template_revision() -> &'static str {
-    BASELINE["template-revision"]
-        .as_str()
-        .expect("template revision string")
-}
 
 pub fn laravel_version() -> &'static str {
     BASELINE["laravel"]
@@ -29,7 +23,7 @@ pub fn rmcp_version() -> &'static str {
 }
 
 pub const SERVER: &[&str] = &["macros", "server", "transport-streamable-http-server"];
-pub const CLIENT: &[&str] = &["transport-streamable-http-client-reqwest"];
+pub const HTTP_SERVER: &[&str] = &["transport-streamable-http-server"];
 pub const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
 pub fn declared(project: &Project) -> Result<()> {
@@ -61,7 +55,7 @@ pub fn declared(project: &Project) -> Result<()> {
     Ok(())
 }
 
-pub fn resolved(info: &Metadata, integrated: bool) -> Result<()> {
+pub fn dependency<'a>(info: &'a Metadata, name: &str, features: &[&str]) -> Result<&'a Package> {
     let graph = info
         .resolve
         .as_ref()
@@ -74,18 +68,39 @@ pub fn resolved(info: &Metadata, integrated: bool) -> Result<()> {
         .iter()
         .find(|node| node.id == package.id)
         .context("package missing in Cargo resolve graph")?;
-    let check = |name: &str, version: &str, features: &[&str]| -> Result<()> {
-        let dep =
-            root.deps
+    let mut deps = root.deps.iter().filter(|dep| {
+        info[&dep.pkg].name == name
+            && dep
+                .dep_kinds
                 .iter()
-                .find(|dep| {
-                    dep.name == name
-                        && dep.dep_kinds.iter().any(|kind| {
-                            kind.kind == DependencyKind::Normal && kind.target.is_none()
-                        })
-                })
-                .with_context(|| format!("missing direct dependency: {name}"))?;
-        let package = &info[&dep.pkg];
+                .any(|kind| kind.kind == DependencyKind::Normal && kind.target.is_none())
+    });
+    let dep = deps
+        .next()
+        .with_context(|| format!("missing direct runtime dependency: {name}"))?;
+    ensure!(
+        deps.next().is_none(),
+        "multiple direct runtime dependencies on {name}"
+    );
+    let node = graph
+        .nodes
+        .iter()
+        .find(|node| node.id == dep.pkg)
+        .context("dependency node missing")?;
+    for feature in features {
+        ensure!(
+            node.features
+                .iter()
+                .any(|active| active.as_str() == *feature),
+            "enable the `{feature}` feature on {name}"
+        );
+    }
+    Ok(&info[&dep.pkg])
+}
+
+pub fn resolved(info: &Metadata, integrated: bool) -> Result<()> {
+    let pin = |name, version, features| -> Result<()> {
+        let package = dependency(info, name, features)?;
         ensure!(
             package.version.to_string() == version
                 && package.source.as_ref().is_some_and(|s| s.repr == REGISTRY),
@@ -93,24 +108,11 @@ pub fn resolved(info: &Metadata, integrated: bool) -> Result<()> {
             package.name,
             package.version
         );
-        let node = graph
-            .nodes
-            .iter()
-            .find(|node| node.id == dep.pkg)
-            .context("dependency node missing")?;
-        for feature in features {
-            ensure!(
-                node.features
-                    .iter()
-                    .any(|active| active.as_str() == *feature),
-                "enable the `{feature}` feature on {name}"
-            );
-        }
         Ok(())
     };
-    check("laravel", laravel_version(), &[])?;
+    pin("laravel-rust", laravel_version(), &[])?;
     if integrated {
-        check("rmcp", rmcp_version(), &[SERVER, CLIENT].concat())?;
+        pin("rmcp", rmcp_version(), SERVER)?;
     }
     Ok(())
 }
