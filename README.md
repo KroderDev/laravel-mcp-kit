@@ -2,7 +2,11 @@
 
 **Own your MCP integration.**
 
+[![crates.io version](https://img.shields.io/crates/v/cargo-laravel-mcp?label=crates.io)](https://crates.io/crates/cargo-laravel-mcp)
+[![Latest GitHub release](https://img.shields.io/github/v/release/KroderDev/laravel-mcp-kit?label=GitHub%20release)](https://github.com/KroderDev/laravel-mcp-kit/releases/latest)
 [![CI](https://github.com/KroderDev/laravel-mcp-kit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KroderDev/laravel-mcp-kit/actions/workflows/ci.yml)
+[![Codecov](https://codecov.io/gh/KroderDev/laravel-mcp-kit/branch/main/graph/badge.svg)](https://app.codecov.io/gh/KroderDev/laravel-mcp-kit)
+[![License](https://img.shields.io/github/license/KroderDev/laravel-mcp-kit)](LICENSE)
 
 Source-first MCP scaffolding for Laravel Rust. Generate native integrations powered by the [official Rust MCP SDK (`rmcp`)](https://github.com/modelcontextprotocol/rust-sdk), with shared application bootstrap, a dedicated MCP process, and independent horizontal scaling.
 
@@ -12,13 +16,13 @@ The processes share application code, not memory. Scale or restart MCP replicas 
 
 ## Quick start
 
-This community-maintained project is unaffiliated with Laravel. Use Rust 1.100.1 and `rustfmt` on Linux. Once the first release is published, install from [crates.io](https://crates.io/crates/cargo-laravel-mcp):
+This community-maintained project is unaffiliated with Laravel. Use Rust 1.100.1 and `rustfmt` on Linux. Install from [crates.io](https://crates.io/crates/cargo-laravel-mcp):
 
 ```sh
 cargo install cargo-laravel-mcp --locked
 ```
 
-The `.crate` source archives are also available from [GitHub Releases](https://github.com/KroderDev/laravel-mcp-kit/releases) once published. To install from a local checkout instead:
+The `.crate` source archives are also available from [GitHub Releases](https://github.com/KroderDev/laravel-mcp-kit/releases). To install from a local checkout instead:
 
 ```sh
 cargo install --path . --locked
