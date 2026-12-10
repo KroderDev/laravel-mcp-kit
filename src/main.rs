@@ -96,12 +96,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
             project.path(path)?.is_none(),
             "existing implementation at {path}; no changes made"
         );
-        let content = if path.ends_with(".rs") {
-            templates::format(project, source)?
-        } else {
-            source.to_owned()
-        };
-        changes.add(path, None, content)?;
+        changes.add(path, None, templates::format(project, source)?)?;
     }
 
     let original = project.require("Cargo.toml")?;

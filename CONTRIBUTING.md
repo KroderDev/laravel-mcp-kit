@@ -29,7 +29,9 @@ For ordinary CLI dependency updates, use `cargo update` and review the `Cargo.lo
 
 ## Licensing and releases
 
-Contributions to this project and the original templates are accepted under the [MIT license](LICENSE). Verify provenance and redistribution terms before bringing in external code. Use [Conventional Commits](https://www.conventionalcommits.org/) so Release Please can generate release notes and update the Cargo versions. Do not edit `CHANGELOG.md` manually.
+Contributions are accepted under the [MIT license](LICENSE). Contributions to templates must also grant the [generated-code exception](README.md#verification-and-licensing). Verify provenance and redistribution terms before bringing in external code.
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) so Release Please can generate release notes and update the Cargo versions. Do not edit `CHANGELOG.md` manually.
 
 On pushes to `main`, [Release Please](.github/workflows/release-please.yml) opens or refreshes the release PR. You can also run it manually on `main` with `create_release` unchecked. Verify the candidate against the [release gate](docs/release-review.md#release-gate). Once the PR is approved and merged, run **Release Please** on `main` with `create_release` checked. It creates the `vX.Y.Z` tag and GitHub Release, then calls [Publish crate](.github/workflows/publish.yml) to attach the `.crate` archive and publish `cargo-laravel-mcp` to crates.io from the tagged commit. If the publish job fails, fix the cause and re-run the failed job from that workflow run rather than creating another release.
 

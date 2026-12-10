@@ -10,10 +10,7 @@ use crate::project::Project;
 
 macro_rules! embedded {
     ($($name:literal),+ $(,)?) => {
-        &[
-            $(($name, include_str!(concat!("../templates/", $name)))),+,
-            ("src/mcp/LICENSE-MIT", include_str!("../LICENSE")),
-        ]
+        &[$(($name, include_str!(concat!("../templates/", $name)))),+]
     };
 }
 

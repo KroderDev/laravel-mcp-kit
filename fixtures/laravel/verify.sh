@@ -8,7 +8,7 @@ python3 "$here/prepare.py" "$work/app" "$@"
 cd -- "$work/app"
 cp Cargo.toml "$work/scaffold.toml"
 
-assert_no_license_headers() {
+assert_no_kit_license_notice() {
     local status=0
     grep -nE 'SPDX-License-Identifier:|LICENSE-MIT' "$@" || status=$?
     test "$status" -eq 1
@@ -17,8 +17,8 @@ assert_no_license_headers() {
 assert_source_only() {
     test ! -e .laravel-mcp.toml && test ! -e .laravel-mcp-recovery
     test ! -e tests/mcp_smoke.rs && test ! -e tests/support/mcp_process.rs
-    cmp "$here/../../LICENSE" src/mcp/LICENSE-MIT
-    assert_no_license_headers src/config/mcp.rs src/console/mcp.rs src/mcp/*.rs src/mcp/tools/*.rs
+    test ! -e src/mcp/LICENSE-MIT
+    assert_no_kit_license_notice src/config/mcp.rs src/console/mcp.rs src/mcp/*.rs src/mcp/tools/*.rs
     python3 - "$work/scaffold.toml" <<'PY'
 import sys
 import tomllib
@@ -122,7 +122,7 @@ before=$(git status --porcelain --untracked-files=all)
 cargo laravel-mcp init --dry-run >"$work/dry-run"
 grep -Fx -- '+++ b/Cargo.toml' "$work/dry-run"
 grep -Fx -- '+++ b/src/mcp/server.rs' "$work/dry-run"
-grep -Fx -- '+++ b/src/mcp/LICENSE-MIT' "$work/dry-run"
+assert_no_kit_license_notice "$work/dry-run"
 test "$(git status --porcelain --untracked-files=all)" = "$before"
 cmp Cargo.toml "$work/manifest.before"
 test ! -e Cargo.lock && test ! -e .laravel-mcp.toml
@@ -248,7 +248,7 @@ cp src/mcp/tools/mod.rs "$work/router.original"
     cat "$work/router.original"
 } >src/mcp/tools/mod.rs
 cargo laravel-mcp add tool GetProfile
-assert_no_license_headers src/mcp/tools/get_profile.rs
+assert_no_kit_license_notice src/mcp/tools/get_profile.rs
 grep -Fx $'\xef\xbb\xbf// Customized tool registry: café.' src/mcp/tools/mod.rs
 cp src/mcp/tools/get_profile.rs "$work/tool.before"
 cp src/mcp/tools/mod.rs "$work/router.before"
