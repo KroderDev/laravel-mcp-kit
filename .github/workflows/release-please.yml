@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      create_release:
-        description: Publish the approved, merged release PR to GitHub Releases and crates.io
-        type: boolean
-        default: false
 
 concurrency: release-please-main
 
@@ -27,7 +22,6 @@ jobs:
       sha: ${{ steps.release.outputs.sha }}
     steps:
       - name: Check crates.io credentials before creating the release
-        if: inputs.create_release
         env:
           HAS_CARGO_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
         run: |
@@ -40,8 +34,6 @@ jobs:
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           target-branch: main
-          skip-github-release: ${{ !inputs.create_release }}
-          skip-github-pull-request: ${{ inputs.create_release == true }}
 
   publish:
     needs: release-please
