@@ -14,6 +14,12 @@ pub fn configure(doc: &mut DocumentMut) -> Result<()> {
     ensure_dependency(runtime, "tokio-util", "0.7", &["rt"])?;
     ensure_dependency(runtime, "serde", "1", &["derive"])?;
     ensure_dependency(runtime, "tokio", "1", &["macros", "net", "sync", "time"])?;
+    // Laravel already installs the subscriber; suppress tracing's default attributes feature.
+    if !runtime.contains_key("tracing") {
+        insert(runtime, "tracing", "0.1", false, &["std"])?;
+    } else {
+        ensure_dependency(runtime, "tracing", "0.1", &["std"])?;
+    }
 
     let dev = table(doc, "dev-dependencies")?;
     insert(dev, "rmcp", &rmcp, false, compat::CLIENT)?;

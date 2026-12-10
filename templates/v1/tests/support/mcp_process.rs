@@ -28,7 +28,10 @@ impl Server {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()?;
-        let mut server = Self { child, url: String::new() };
+        let mut server = Self {
+            child,
+            url: String::new(),
+        };
         let stdout = server.child.stdout.take().expect("piped stdout");
         let (send, recv) = mpsc::sync_channel(1);
         thread::spawn(move || {
@@ -38,20 +41,33 @@ impl Server {
                 }
             }
         });
-        server.url = recv.recv_timeout(Duration::from_secs(15)).map_err(io::Error::other)?;
+        server.url = recv
+            .recv_timeout(Duration::from_secs(15))
+            .map_err(io::Error::other)?;
         Ok(server)
     }
 
     #[cfg(unix)]
     pub fn shutdown(&mut self) -> io::Result<()> {
-        let signal = Command::new("kill").args(["-TERM", &self.child.id().to_string()]).status()?;
+        self.shutdown_with_signal("-TERM", Duration::from_secs(10))
+    }
+
+    #[cfg(unix)]
+    pub fn shutdown_with_signal(&mut self, signal: &str, wait: Duration) -> io::Result<()> {
+        let signal = Command::new("kill")
+            .args([signal, &self.child.id().to_string()])
+            .status()?;
         if !signal.success() {
             return Err(io::Error::other("could not signal MCP process"));
         }
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + wait;
         while Instant::now() < deadline {
             if let Some(status) = self.child.try_wait()? {
-                return if status.success() { Ok(()) } else { Err(io::Error::other(status.to_string())) };
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(io::Error::other(status.to_string()))
+                };
             }
             thread::sleep(Duration::from_millis(20));
         }

@@ -24,6 +24,7 @@ pub const FILES: &[(&str, &str)] = embedded![
     "src/config/mcp.rs",
     "src/console/mcp.rs",
     "src/mcp/mod.rs",
+    "src/mcp/auth.rs",
     "src/mcp/context.rs",
     "src/mcp/error.rs",
     "src/mcp/runtime.rs",
