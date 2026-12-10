@@ -53,6 +53,10 @@ def main():
         )
         if count != 1:
             raise SystemExit("upstream Laravel dependency declaration changed; update the SQLite fixture")
+        # HTTP-level assertions need status codes and deliberately dropped bodies.
+        if "[dev-dependencies]" in updated:
+            raise SystemExit("upstream added a dev-dependencies table; update the SQLite fixture")
+        updated += '\n[dev-dependencies]\nreqwest = { version = "0.13", default-features = false }\n'
         manifest.write_text(updated, encoding="utf-8")
 
 
