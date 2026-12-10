@@ -78,4 +78,4 @@ See [deployment and runtime configuration](docs/deployment.md) for environment v
 
 [Contributing](CONTRIBUTING.md) documents the CLI and official-scaffold checks. The [release review](docs/release-review.md) records evidence and limits; [ADRs](docs/adr/) record design decisions.
 
-The CLI and templates are [MIT licensed](LICENSE). Keep the notice at `src/mcp/LICENSE-MIT` when redistributing generated material under those terms, including in binary distributions.
+The CLI and templates are [MIT licensed](LICENSE). Generated Rust files have no license headers; `init` includes a single `src/mcp/LICENSE-MIT` notice for the copied template code. Keep that notice when redistributing the generated material, including in binary distributions. It does not replace your application's license.

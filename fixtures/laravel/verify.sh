@@ -7,9 +7,18 @@ trap 'rm -rf -- "$work"' EXIT
 python3 "$here/prepare.py" "$work/app" "$@"
 cd -- "$work/app"
 cp Cargo.toml "$work/scaffold.toml"
+
+assert_no_license_headers() {
+    local status=0
+    grep -nE 'SPDX-License-Identifier:|LICENSE-MIT' "$@" || status=$?
+    test "$status" -eq 1
+}
+
 assert_source_only() {
     test ! -e .laravel-mcp.toml && test ! -e .laravel-mcp-recovery
     test ! -e tests/mcp_smoke.rs && test ! -e tests/support/mcp_process.rs
+    cmp "$here/../../LICENSE" src/mcp/LICENSE-MIT
+    assert_no_license_headers src/config/mcp.rs src/console/mcp.rs src/mcp/*.rs src/mcp/tools/*.rs
     python3 - "$work/scaffold.toml" <<'PY'
 import sys
 import tomllib
@@ -131,7 +140,6 @@ cp "$work/lib.clean" src/lib.rs
 
 cargo laravel-mcp init
 assert_source_only
-grep -F 'Permission is hereby granted' src/mcp/LICENSE-MIT
 cargo laravel-mcp doctor >"$work/doctor"
 grep -F 'OK: resolved Laravel Rust 0.3.0, rmcp 3.13.0' "$work/doctor"
 if MCP_BIND=0.0.0.0:8081 MCP_ALLOW_REMOTE=true MCP_ALLOWED_HOSTS=localhost cargo laravel-mcp doctor >"$work/doctor" 2>&1; then
@@ -240,6 +248,7 @@ cp src/mcp/tools/mod.rs "$work/router.original"
     cat "$work/router.original"
 } >src/mcp/tools/mod.rs
 cargo laravel-mcp add tool GetProfile
+assert_no_license_headers src/mcp/tools/get_profile.rs
 grep -Fx $'\xef\xbb\xbf// Customized tool registry: café.' src/mcp/tools/mod.rs
 cp src/mcp/tools/get_profile.rs "$work/tool.before"
 cp src/mcp/tools/mod.rs "$work/router.before"

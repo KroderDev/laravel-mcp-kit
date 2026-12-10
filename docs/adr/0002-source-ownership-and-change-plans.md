@@ -25,7 +25,7 @@ Status: Accepted.
 | `src/mcp/{mod,runtime,server,context,auth,error}.rs` | Protocol and runtime safety: native Streamable HTTP and tool dispatch, per-call Laravel scopes, app-owned authentication, explicit network boundaries and failure responses, separate concurrency budgets, deadlines and bounded shutdown. |
 | `src/mcp/tools/{mod,example}.rs` | Maintainability: a working typed example and ordinary `ToolRouter` composition. Apps can move, rename or delete the example and compose their own routes. Only the optional source editor expects a recognizable layout. |
 | `Cargo.toml` and `Cargo.lock` changes | Direct dependencies and required features are declared in Cargo. Keep `rmcp` (server, macros, Streamable HTTP), `tokio` (net, macros, sync, time), `tokio-util` (rt), and `tracing` (std). Use Laravel's Axum and rmcp's Serde/Schemars re-exports rather than adding another direct dependency. |
-| Generated SPDX comments and `src/mcp/LICENSE-MIT` | Preserve the copyright and license notice for copied source. Comments point to that notice and do not encode generation state. |
+| `src/mcp/LICENSE-MIT` | Preserves the copyright and license notice for copied template code in one file. `init` and `add tool` generate Rust source without per-file license headers or references. |
 | SDK smoke test and subprocess helper | Useful for verifying the templates, not required in every app. Moved to the fixtures along with the dev-only rmcp client feature and Rustls provider. |
 | Installation marker | Exclusively used by the generator; removed. |
 
