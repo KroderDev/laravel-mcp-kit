@@ -54,7 +54,6 @@ Each tool invocation enters a fresh Laravel context with access to application s
 | `src/console/mcp.rs`, `src/config/mcp.rs` | Laravel command and settings |
 | `src/mcp/` | `rmcp` server, runtime limits, app-owned authentication seam and tool router |
 | `src/mcp/tools/` | Native tool definitions; implement the generated placeholders here |
-| `src/mcp/LICENSE-MIT` | Copyright and license notice for the copied source |
 
 Review and commit the source, `Cargo.toml`, and `Cargo.lock` in your app. There is no installer marker or runtime dependency on the kit. You can uninstall the CLI and maintain tools directly: define `#[tool]` methods in a `#[tool_router]` impl and compose those routes in your `ToolRouter`.
 
@@ -78,4 +77,4 @@ See [deployment and runtime configuration](docs/deployment.md) for environment v
 
 [Contributing](CONTRIBUTING.md) documents the CLI and official-scaffold checks. The [release review](docs/release-review.md) records evidence and limits; [ADRs](docs/adr/) record design decisions.
 
-The CLI and templates are [MIT licensed](LICENSE). Keep the notice at `src/mcp/LICENSE-MIT` when redistributing generated material under those terms, including in binary distributions.
+Laravel MCP Kit is [MIT licensed](LICENSE). As an exception to MIT's notice requirement, the kit's copyright holders permit you to use, modify, and redistribute code generated from the kit's own templates, in source or binary form, without including the kit's copyright and license notices. This exception does not affect third-party license terms.

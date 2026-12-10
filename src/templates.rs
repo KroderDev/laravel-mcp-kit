@@ -10,10 +10,7 @@ use crate::project::Project;
 
 macro_rules! embedded {
     ($($name:literal),+ $(,)?) => {
-        &[
-            $(($name, include_str!(concat!("../templates/", $name)))),+,
-            ("src/mcp/LICENSE-MIT", include_str!("../LICENSE")),
-        ]
+        &[$(($name, include_str!(concat!("../templates/", $name)))),+]
     };
 }
 
@@ -64,9 +61,5 @@ pub fn format(project: &Project, source: &str) -> Result<String> {
         .write_all(source.as_bytes())?;
     let result = child.wait_with_output()?;
     ensure!(result.status.success(), "rustfmt failed: {}", result.status);
-    let formatted =
-        String::from_utf8(result.stdout).context("rustfmt returned non-UTF-8 source")?;
-    Ok(format!(
-        "// SPDX-License-Identifier: MIT\n// Copyright notice and license: src/mcp/LICENSE-MIT.\n\n{formatted}"
-    ))
+    String::from_utf8(result.stdout).context("rustfmt returned non-UTF-8 source")
 }
