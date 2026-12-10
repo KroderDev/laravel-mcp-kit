@@ -20,6 +20,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo package --list
+      - run: cargo package --locked
 
   generated-application:
     runs-on: ubuntu-latest
