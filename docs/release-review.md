@@ -12,7 +12,7 @@ The `0.1.0` baseline targets Laravel Rust `0.3.0` (official scaffold `fbfe533491
 ## Release gate
 
 - `0.1.0` is the first release baseline. Compatibility is limited to the verified scaffold and dependencies. Applications own their generated source.
-- [Release Please](../CONTRIBUTING.md#licensing-and-releases) generates the changelog and release PR on pushes to `main`. Creating the tag and publishing to GitHub Releases and crates.io requires a separate manual dispatch after approval and merge.
+- [Release Please](../CONTRIBUTING.md#licensing-and-releases) generates the changelog and release PR on pushes to `main`. After the release PR is approved and merged, the resulting push automatically creates the tag and publishes to GitHub Releases and crates.io.
 - Verify `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `cargo package --list`, `cargo package --locked`, and both pinned scaffold variants. Check that the package contains the embedded templates, `compatibility.toml`, docs and MIT notice.
 - Before the first publish, confirm that `cargo-laravel-mcp` is available on crates.io and that private security reporting is available on GitHub.
 - External OAuth interoperability, non-Linux platforms, blocking and detached app work, and throughput/resource-consumption claims are outside the verified scope. SDK and framework changes require revalidation. The scaffold is pinned; its registry graph is resolved in each run and may change independently of the CLI lockfile.

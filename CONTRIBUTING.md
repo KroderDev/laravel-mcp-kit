@@ -33,9 +33,11 @@ Contributions are accepted under the [MIT license](LICENSE). Contributions to te
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) so Release Please can generate release notes and update the Cargo versions. Do not edit `CHANGELOG.md` manually.
 
-On pushes to `main`, [Release Please](.github/workflows/release-please.yml) opens or refreshes the release PR. You can also run it manually on `main` with `create_release` unchecked. Verify the candidate against the [release gate](docs/release-review.md#release-gate). Once the PR is approved and merged, run **Release Please** on `main` with `create_release` checked. It creates the `vX.Y.Z` tag and GitHub Release, then calls [Publish crate](.github/workflows/publish.yml) to attach the `.crate` archive and publish `cargo-laravel-mcp` to crates.io from the tagged commit. If the publish job fails, fix the cause and re-run the failed job from that workflow run rather than creating another release.
+On pushes to `main`, [Release Please](.github/workflows/release-please.yml) opens or refreshes the release PR. Verify the candidate against the [release gate](docs/release-review.md#release-gate) before merging it. Merging the release PR triggers the same workflow, which creates the `vX.Y.Z` tag and GitHub Release and calls [Publish crate](.github/workflows/publish.yml) to attach the `.crate` archive and publish `cargo-laravel-mcp` to crates.io from the tagged commit.
+
+If the publish job fails, fix the cause and re-run the failed job from the original workflow run. Use **Run workflow** on `main` only if Release Please needs to catch up on a missed push.
 
 In **Settings → Secrets and variables → Actions**, configure:
 
 - `RELEASE_PLEASE_TOKEN`: a repository-scoped GitHub token with write access to contents, issues and pull requests so the release PR triggers CI. The built-in token fallback requires the repository to allow Actions to create PRs and may not trigger CI automatically. Check that CI ran before merging the release PR.
-- `CARGO_REGISTRY_TOKEN`: a [crates.io API token](https://crates.io/settings/tokens) scoped to `cargo-laravel-mcp`, with `publish-new` for the first release and `publish-update` for subsequent releases. Set it before dispatching with `create_release` checked.
+- `CARGO_REGISTRY_TOKEN`: a [crates.io API token](https://crates.io/settings/tokens) from an account with a verified email, scoped to `cargo-laravel-mcp`, with `publish-new` for the first release and `publish-update` for subsequent releases. The Release Please workflow checks that this secret is set before it runs the action.
