@@ -1,0 +1,5 @@
+# Laravel Rust verification fixture
+
+`prepare.py` fetches the official [Laravel Rust scaffold](https://github.com/laravel/rust) at the commit in [`compatibility.toml`](../../compatibility.toml). The default variant selects SQLite and pins the tested Laravel version in the fixture manifest. It starts without a lockfile. `--stock` keeps the upstream manifest untouched and seeds a lockfile with the tested Laravel version. The upstream code is fetched rather than redistributed here.
+
+`verify.sh` exercises the installed Cargo subcommand. The SQLite variant checks the dry-run diff, rollback after an intentional compile error, idempotency, configuration diagnostics, source preservation and tool generation. `add-probe.sh` installs a fixture-only native tool that runs a SQL query through Laravel and observes Laravel's request-local memoization. The official SDK tests start only `mcp:serve`, discover and call tools, compare overlapping request scopes, and send SIGTERM on Unix. The stock variant verifies compilation on the default upstream feature set without starting services.

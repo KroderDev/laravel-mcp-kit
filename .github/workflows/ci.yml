@@ -1,0 +1,36 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  generated-application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: cargo build --locked
+      - name: Verify the SQLite and stock scaffolds
+        run: |
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          export RUSTUP_TOOLCHAIN="$toolchain" PATH="$CARGO_TARGET_DIR/debug:$PATH"
+          bash fixtures/laravel/verify.sh
+          bash fixtures/laravel/verify.sh --stock

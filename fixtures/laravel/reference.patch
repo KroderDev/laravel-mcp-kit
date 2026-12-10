@@ -1,0 +1,13 @@
+diff --git a/src/mcp/tools/mod.rs b/src/mcp/tools/mod.rs
+--- a/src/mcp/tools/mod.rs
++++ b/src/mcp/tools/mod.rs
+@@ -3,7 +3,8 @@ use rmcp::handler::server::router::tool::ToolRouter;
+ use super::server::Server;
+
+ mod example;
++mod probe;
+
+ pub(super) fn router() -> ToolRouter<Server> {
+-    ToolRouter::new() + Server::example_routes()
++    ToolRouter::new() + Server::example_routes() + Server::probe_routes()
+ }
