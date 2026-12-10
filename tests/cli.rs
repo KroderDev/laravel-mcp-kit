@@ -111,3 +111,37 @@ fn init_detects_a_duplicate_laravel_command_with_an_escaped_name() {
     );
     assert!(!fixture.path().join("Cargo.lock").exists());
 }
+
+#[test]
+fn init_detects_a_named_laravel_command_before_planning() {
+    let fixture = project("*");
+    write(
+        fixture.path(),
+        "src/console/mod.rs",
+        r#"#[laravel::command(name = "mcp:serve")] struct Existing;"#,
+    );
+    let output = init(fixture.path());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("found 1 registrations"),
+        "{stderr}"
+    );
+    assert!(!fixture.path().join("Cargo.lock").exists());
+}
+
+#[test]
+fn init_refuses_an_existing_command_alias() {
+    let fixture = project("*");
+    write(
+        fixture.path(),
+        "src/console/mod.rs",
+        r#"#[laravel::command("existing", alias = "mcp:serve")] async fn existing() {}"#,
+    );
+    let output = init(fixture.path());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("found 1 registrations"),
+        "{stderr}"
+    );
+    assert!(!fixture.path().join("Cargo.lock").exists());
+}

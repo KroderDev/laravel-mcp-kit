@@ -187,12 +187,28 @@ impl<'ast> Visit<'ast> for Registrations {
             .last()
             .is_some_and(|segment| segment.ident == "command")
         {
-            let _ = attr.parse_args_with(|input: syn::parse::ParseStream<'_>| {
-                let name: syn::LitStr = input.parse()?;
-                self.commands += usize::from(name.value() == "mcp:serve");
-                let _: proc_macro2::TokenStream = input.parse()?;
-                Ok(())
-            });
+            let args = attr.parse_args_with(
+                syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated,
+            );
+            if let Ok(args) = args {
+                for (index, arg) in args.iter().enumerate() {
+                    let candidate = match arg {
+                        Expr::Assign(assign)
+                            if matches!(assign.left.as_ref(), Expr::Path(key)
+                            if ["name", "alias", "visible_alias"].iter().any(|k| key.path.is_ident(k))) =>
+                        {
+                            assign.right.as_ref()
+                        }
+                        _ if index == 0 => arg,
+                        _ => continue,
+                    };
+                    if matches!(candidate, Expr::Lit(value) if matches!(&value.lit,
+                        syn::Lit::Str(value) if value.value() == "mcp:serve"))
+                    {
+                        self.commands += 1;
+                    }
+                }
+            }
         }
         syn::visit::visit_attribute(self, attr);
     }
