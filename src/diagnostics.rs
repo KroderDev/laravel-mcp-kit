@@ -2,31 +2,35 @@ use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 
-use crate::{compat, manifest, project::Project, source, templates};
+use crate::{compat, project::Project, source};
 
-pub fn installed(project: &Project) -> Result<()> {
+pub fn require_integration(project: &Project) -> Result<()> {
     ensure!(
-        project.require(templates::MARKER)? == templates::VERSION,
-        "unknown template version in {}; use a matching CLI release",
-        templates::MARKER
+        source::integration_present(project)?,
+        "no rmcp dependency or `mcp:serve` registration found; use `cargo laravel-mcp init --dry-run` to check whether initialization is safe"
     );
-    for (path, declaration) in source::MODULES {
-        source::module(&project.require(path)?, path, declaration, true)?;
-    }
-    for (path, _) in templates::FILES {
-        project.path(path)?.with_context(|| {
-            format!("missing integration file {path}; restore or reconcile it manually")
-        })?;
-    }
-    source::command_conflicts(project, true)?;
-    let (_, modules) = source::register_tool(&project.require(source::TOOLS)?, None)?;
-    source::check_tool_names(project, modules, None)?;
-    manifest::validate(&manifest::parse(&project.require("Cargo.toml")?)?)?;
-    compat::resolved(&project.metadata(true)?, true)?;
+    Ok(())
+}
+
+pub fn check(project: &Project, rmcp_features: &[&str]) -> Result<()> {
+    let metadata = project.locked_metadata()?;
+    let laravel = compat::dependency(&metadata, "laravel-rust", &[])?;
+    let rmcp = compat::dependency(&metadata, "rmcp", rmcp_features)?;
+    println!(
+        "OK: resolved Laravel Rust {}, rmcp {}",
+        laravel.version, rmcp.version
+    );
     Ok(())
 }
 
 pub fn compile(project: &Project) -> Result<()> {
+    // Check production targets without dev-only feature unification as well as app tests.
+    run(
+        project
+            .cargo()
+            .args(["check", "--locked", "--lib", "--bin", &project.binary]),
+        "cargo check --locked --lib --bin",
+    )?;
     run(
         project.cargo().args(["check", "--locked", "--all-targets"]),
         "cargo check --locked --all-targets",
@@ -34,16 +38,8 @@ pub fn compile(project: &Project) -> Result<()> {
 }
 
 pub fn doctor(project: &Project) -> Result<()> {
-    ensure!(
-        project.read(templates::MARKER)?.is_some(),
-        "integration not initialized; run `cargo laravel-mcp init --dry-run` to preview it"
-    );
-    installed(project)?;
-    println!(
-        "OK: Laravel Rust {}, rmcp {}, crate features and v1 module/tool registration",
-        compat::laravel_version(),
-        compat::rmcp_version()
-    );
+    require_integration(project)?;
+    check(project, compat::HTTP_SERVER)?;
     compile(project)?;
     run(
         project.cargo().args([

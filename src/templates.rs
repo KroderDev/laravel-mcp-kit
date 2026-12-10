@@ -8,13 +8,10 @@ use heck::ToSnakeCase;
 
 use crate::project::Project;
 
-pub const MARKER: &str = ".laravel-mcp.toml";
-pub const VERSION: &str = "template = \"v1\"\n";
-
 macro_rules! embedded {
     ($($name:literal),+ $(,)?) => {
         &[
-            $(($name, include_str!(concat!("../templates/v1/", $name)))),+,
+            $(($name, include_str!(concat!("../templates/", $name)))),+,
             ("src/mcp/LICENSE-MIT", include_str!("../LICENSE")),
         ]
     };
@@ -31,8 +28,6 @@ pub const FILES: &[(&str, &str)] = embedded![
     "src/mcp/server.rs",
     "src/mcp/tools/mod.rs",
     "src/mcp/tools/example.rs",
-    "tests/mcp_smoke.rs",
-    "tests/support/mcp_process.rs",
 ];
 
 pub fn tool_name(name: &str) -> Result<String> {
@@ -51,7 +46,7 @@ pub fn tool_name(name: &str) -> Result<String> {
 }
 
 pub fn tool(name: &str) -> String {
-    include_str!("../templates/v1/tool.rs.in").replace("__TOOL__", name)
+    include_str!("../templates/tool.rs.in").replace("__TOOL__", name)
 }
 
 pub fn format(project: &Project, source: &str) -> Result<String> {
@@ -72,6 +67,6 @@ pub fn format(project: &Project, source: &str) -> Result<String> {
     let formatted =
         String::from_utf8(result.stdout).context("rustfmt returned non-UTF-8 source")?;
     Ok(format!(
-        "// SPDX-License-Identifier: MIT\n// Laravel MCP Kit template; notice: src/mcp/LICENSE-MIT.\n\n{formatted}"
+        "// SPDX-License-Identifier: MIT\n// Copyright notice and license: src/mcp/LICENSE-MIT.\n\n{formatted}"
     ))
 }

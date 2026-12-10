@@ -52,10 +52,10 @@ fn main() -> Result<()> {
         args.next();
     }
     let cli = Cli::parse_from(std::iter::once(executable).chain(args));
-    let project = Project::discover()?;
-    plan::require_clean(&project)?;
-    compat::declared(&project)?;
-    source::bootstrap(&project)?;
+    let root = Project::locate()?;
+    let _lock = plan::lock(&root)?;
+    plan::require_clean(&root)?;
+    let project = Project::discover(root)?;
     match cli.command {
         Command::Init { dry_run } => init(&project, dry_run),
         Command::Doctor => diagnostics::doctor(&project),
@@ -66,14 +66,15 @@ fn main() -> Result<()> {
 }
 
 fn init(project: &Project, dry_run: bool) -> Result<()> {
-    if project.read(templates::MARKER)?.is_some() {
-        diagnostics::installed(project)?;
+    if source::integration_present(project)? {
+        diagnostics::check(project, compat::HTTP_SERVER)?;
         println!(
             "MCP is already initialized. No changes; existing source retained. Run `cargo laravel-mcp doctor` for verification."
         );
         return Ok(());
     }
-    source::command_conflicts(project, false)?;
+    compat::declared(project)?;
+    source::bootstrap(project)?;
     for path in [
         "src/config/mcp/mod.rs",
         "src/console/mcp/mod.rs",
@@ -87,7 +88,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     let mut changes = Plan::default();
     for (path, declaration) in source::MODULES {
         let original = project.require(path)?;
-        let updated = source::module(&original, path, declaration, false)?;
+        let updated = source::add_module(&original, path, declaration)?;
         changes.add(path, Some(original), updated)?;
     }
     for &(path, source) in templates::FILES {
@@ -96,7 +97,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
             "existing implementation at {path}; no changes made"
         );
         let content = if path.ends_with(".rs") {
-            templates::format(project, &source.replace("__APP_BIN__", &project.binary))?
+            templates::format(project, source)?
         } else {
             source.to_owned()
         };
@@ -111,20 +112,12 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
             "[{key}] is not supported for initialization; integrate manually"
         );
     }
-    ensure!(
-        !project
-            .package
-            .dependencies
-            .iter()
-            .any(|dep| dep.name == "rmcp" || dep.rename.as_deref() == Some("rmcp")),
-        "existing rmcp dependency; review the integration manually"
-    );
     manifest::configure(&mut doc)?;
     let updated = doc.to_string();
     let lock = project.read("Cargo.lock")?;
     let sandbox = resolution::Sandbox::new(project)?;
     let (baseline, baseline_lock) = match &lock {
-        Some(lock) => (project.metadata(true)?, lock.clone()),
+        Some(lock) => (project.locked_metadata()?, lock.clone()),
         None => sandbox.resolve(&original, None)?,
     };
     compat::resolved(&baseline, false)?;
@@ -133,36 +126,35 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     compat::locked_versions_preserved(&baseline_lock, &new_lock)?;
     changes.add("Cargo.toml", Some(original), updated)?;
     changes.add("Cargo.lock", lock, new_lock)?;
-    changes.add(templates::MARKER, None, templates::VERSION.to_owned())?;
     println!(
-        "Laravel Rust {} + rmcp {} (template v1)",
+        "Laravel Rust {} + rmcp {}",
         compat::laravel_version(),
         compat::rmcp_version()
     );
     changes.print(dry_run);
     if dry_run {
-        println!("Dry run: no project files changed.");
+        println!("Dry run: no scaffold files changed.");
         return Ok(());
     }
     changes.apply(project, || {
-        diagnostics::installed(project)?;
+        diagnostics::check(project, compat::SERVER)?;
         diagnostics::compile(project)
     })?;
     println!(
         "MCP initialized. Run `cargo run --bin {} -- mcp:serve` and connect to http://127.0.0.1:8081/mcp.",
         project.binary
     );
-    println!("Run `cargo test --test mcp_smoke` for the SDK smoke test.");
     Ok(())
 }
 
 fn add_tool(project: &Project, name: &str) -> Result<()> {
     let name = templates::tool_name(name)?;
-    diagnostics::installed(project)
+    diagnostics::require_integration(project)
         .context("run `cargo laravel-mcp doctor` for integration diagnostics")?;
-    let original = project.require(source::TOOLS)?;
-    let (updated, modules) = source::register_tool(&original, Some(&name))?;
-    source::check_tool_names(project, modules, Some(&name))?;
+    diagnostics::check(project, compat::SERVER)?;
+    let (original, updated) = source::add_tool(project, &name).context(
+        "cannot edit this router automatically; add a native `#[tool]` in a `#[tool_router]` impl and compose its routes manually",
+    )?;
     let path = format!("src/mcp/tools/{name}.rs");
     let alternative = format!("src/mcp/tools/{name}/mod.rs");
     ensure!(

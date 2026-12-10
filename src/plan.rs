@@ -1,15 +1,18 @@
 use std::{
-    fs,
-    io::Write,
+    fs::{self, File, Metadata, Permissions},
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use similar::TextDiff;
 
 use crate::project::Project;
 
-pub const RECOVERY: &str = ".laravel-mcp-recovery";
+const RECOVERY: &str = ".laravel-mcp-recovery";
+const REPORT: &str = "RECOVER.txt";
+const STAGING: &str = ".laravel-mcp-staging-";
+const FINISHED: &str = ".laravel-mcp-finished-";
 
 #[derive(Default)]
 pub struct Plan(Vec<Change>);
@@ -18,6 +21,18 @@ struct Change {
     path: String,
     before: Option<String>,
     after: String,
+}
+
+struct Entry<'a> {
+    change: &'a Change,
+    before: Option<FileState>,
+}
+
+#[derive(PartialEq, Eq)]
+struct FileState {
+    permissions: Permissions,
+    #[cfg(unix)]
+    identity: (u64, u64),
 }
 
 impl Plan {
@@ -62,58 +77,25 @@ impl Plan {
     }
 
     pub fn apply(&self, project: &Project, verify: impl FnOnce() -> Result<()>) -> Result<()> {
-        self.check_originals(project)?;
-        let journal = project.root.join(RECOVERY);
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&journal).with_context(|| {
-            format!(
-                "creating recovery directory {}; review any interrupted operation before retrying",
-                journal.display()
-            )
-        })?;
-        if let Err(error) = self.backup(project, &journal) {
-            fs::remove_dir_all(&journal).context("cleaning up unused recovery directory")?;
-            return Err(error);
-        }
+        let (journal, entries) = self.prepare(project)?;
         let mut applied = Vec::new();
         let mut dirs = Vec::new();
         let result = (|| {
-            self.check_originals(project)?;
-            for change in &self.0 {
-                let path = project.root.join(&change.path);
-                make_dirs(
-                    path.parent().context("planned file has no parent")?,
-                    &mut dirs,
-                )?;
-                change.check_original(project)?;
-                replace(&path, &change.after, change.before.is_some())?;
-                applied.push(change);
+            for entry in &entries {
+                let state = entry.apply(project, &mut dirs)?;
+                applied.push((entry, state));
             }
             verify()?;
-            for change in &self.0 {
-                change.check_installed(project)?;
+            for (entry, state) in &applied {
+                entry.check_installed(project, state)?;
             }
-            Ok(())
+            retire(project, &journal).context("finalizing verified changes")
         })();
         if let Err(error) = result {
             let mut conflicts = Vec::new();
-            for change in applied.into_iter().rev() {
-                let restore = || -> Result<()> {
-                    change.check_installed(project)?;
-                    let path = project.root.join(&change.path);
-                    match &change.before {
-                        Some(before) => replace(&path, before, true)?,
-                        None => fs::remove_file(path)?,
-                    }
-                    Ok(())
-                };
-                if let Err(rollback) = restore() {
-                    conflicts.push(format!("{}: {rollback:#}", change.path));
+            for (entry, state) in applied.into_iter().rev() {
+                if let Err(rollback) = entry.restore(project, &state) {
+                    conflicts.push(format!("{}: {rollback:#}", entry.change.path));
                 }
             }
             if !conflicts.is_empty() {
@@ -130,76 +112,221 @@ impl Plan {
                 // Only remove directories we created, and only while they remain empty.
                 let _ = fs::remove_dir(dir);
             }
-            fs::remove_dir_all(&journal).context("cleaning up after rollback")?;
+            if let Err(cleanup) = retire(project, &journal) {
+                return Err(error.context(format!(
+                    "changes rolled back but could not retire {}; review {REPORT}: {cleanup:#}",
+                    journal.display()
+                )));
+            }
             return Err(error.context("changes rolled back"));
         }
-        fs::remove_dir_all(&journal)
-            .context("changes verified, but the recovery directory could not be removed")?;
         Ok(())
     }
 
-    fn check_originals(&self, project: &Project) -> Result<()> {
-        for change in &self.0 {
-            change.check_original(project)?;
-        }
-        Ok(())
-    }
-
-    fn backup(&self, project: &Project, journal: &Path) -> Result<()> {
-        let mut list = String::from(
-            "Stop other kit commands before recovering. Project writes start only after this file is written.\n\nCompare each live file with after/ (planned output) and before/ (originals).\nIf live matches after/, restore from before/ or remove a planned new file.\nLeave already-restored files alone. Merge or retain any divergent edits manually.\nRemove this directory only after reviewing every path.\n\n",
+    fn prepare(&self, project: &Project) -> Result<(PathBuf, Vec<Entry<'_>>)> {
+        let staging = private_dir(&project.root, STAGING).context("staging recovery journal")?;
+        let mut entries = Vec::new();
+        let mut list = format!(
+            "Laravel MCP Kit recovery journal\n\nStop the installer and its Cargo children before recovering. Only {RECOVERY}/ is active.\n\
+             The paths below are planned, not necessarily applied. Compare live files, including permissions,\n\
+             with before/ (originals), after/ (planned bytes), and your version control diff.\n\
+             Leave originals alone. Restore or remove planned output only if you can attribute it to the kit.\n\
+             Merge or retain divergent or uncertain paths manually. Remove this directory only after review.\n\n"
         );
         for change in &self.0 {
-            change.check_original(project)?;
-            let planned = journal.join("after").join(&change.path);
-            fs::create_dir_all(planned.parent().context("snapshot path has no parent")?)?;
-            fs::write(planned, &change.after)?;
-            if let Some(before) = &change.before {
-                let backup = journal.join("before").join(&change.path);
-                fs::create_dir_all(backup.parent().context("backup path has no parent")?)?;
-                fs::write(&backup, before)?;
-                fs::set_permissions(
-                    backup,
-                    fs::metadata(project.root.join(&change.path))?.permissions(),
+            let current = FileState::read(project, &change.path)?;
+            ensure!(
+                current.as_ref().map(|(text, _)| text) == change.before.as_ref(),
+                "{} changed since planning; retry from the new source",
+                change.path
+            );
+            snapshot(staging.path(), "after", &change.path, &change.after, None)?;
+            if let Some((before, state)) = &current {
+                snapshot(
+                    staging.path(),
+                    "before",
+                    &change.path,
+                    before,
+                    Some(&state.permissions),
                 )?;
                 list.push_str(&format!("restore {}\n", change.path));
             } else {
                 list.push_str(&format!("review/remove {}\n", change.path));
             }
+            entries.push(Entry {
+                change,
+                before: current.map(|(_, state)| state),
+            });
         }
-        fs::write(journal.join("RECOVER.txt"), list)?;
-        Ok(())
+        write_snapshot(&staging.path().join(REPORT), &list, None)?;
+        require_clean(&project.root)?;
+        let journal = project.root.join(RECOVERY);
+        fs::rename(staging.path(), &journal).context("publishing the prepared recovery journal")?;
+        // The scratch name no longer exists. Avoid any later path-based cleanup of that name.
+        let _ = staging.keep();
+        Ok((journal, entries))
     }
 }
 
-impl Change {
+impl Entry<'_> {
     fn check_original(&self, project: &Project) -> Result<()> {
         ensure!(
-            project.read(&self.path)? == self.before,
+            self.matches(project, self.change.before.as_deref(), self.before.as_ref())?,
             "{} changed since planning; retry from the new source",
-            self.path
+            self.change.path
         );
         Ok(())
     }
 
-    fn check_installed(&self, project: &Project) -> Result<()> {
+    fn check_installed(&self, project: &Project, state: &FileState) -> Result<()> {
         ensure!(
-            project.read(&self.path)?.as_deref() == Some(&self.after),
+            self.matches(project, Some(&self.change.after), Some(state))?,
             "{} changed after it was written",
-            self.path
+            self.change.path
         );
+        Ok(())
+    }
+
+    fn matches(
+        &self,
+        project: &Project,
+        text: Option<&str>,
+        state: Option<&FileState>,
+    ) -> Result<bool> {
+        let live = FileState::read(project, &self.change.path)?;
+        Ok(live.as_ref().map(|(text, _)| text.as_str()) == text
+            && live.as_ref().map(|(_, state)| state) == state)
+    }
+
+    fn apply(&self, project: &Project, dirs: &mut Vec<PathBuf>) -> Result<FileState> {
+        let path = project.root.join(&self.change.path);
+        // Validate the path before creating directories or a temporary file, then again just
+        // before publishing the replacement, after the temporary file has been written/synced.
+        self.check_original(project)?;
+        make_dirs(path.parent().context("planned file has no parent")?, dirs)?;
+        publish(&path, &self.change.after, self.before.as_ref(), || {
+            self.check_original(project)
+        })
+    }
+
+    fn restore(&self, project: &Project, installed: &FileState) -> Result<()> {
+        self.check_installed(project, installed)?;
+        let path = project.root.join(&self.change.path);
+        if let Some(before) = &self.change.before {
+            publish(&path, before, self.before.as_ref(), || {
+                self.check_installed(project, installed)
+            })?;
+        } else {
+            fs::remove_file(path)?;
+        }
         Ok(())
     }
 }
 
-pub fn require_clean(project: &Project) -> Result<()> {
-    match fs::symlink_metadata(project.root.join(RECOVERY)) {
+impl FileState {
+    fn from_metadata(meta: Metadata) -> Self {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Self {
+            permissions: meta.permissions(),
+            #[cfg(unix)]
+            identity: (meta.dev(), meta.ino()),
+        }
+    }
+
+    fn read(project: &Project, relative: &str) -> Result<Option<(String, Self)>> {
+        let Some(path) = project.path(relative)? else {
+            return Ok(None);
+        };
+        let mut file = File::open(path).with_context(|| format!("opening {relative}"))?;
+        let mut text = String::new();
+        file.read_to_string(&mut text)
+            .with_context(|| format!("reading {relative}"))?;
+        Ok(Some((text, Self::from_metadata(file.metadata()?))))
+    }
+}
+
+/// Keep the directory handle open for the entire command. Dry runs leave no lock file.
+#[cfg(unix)]
+pub fn lock(root: &Path) -> Result<File> {
+    use std::fs::TryLockError;
+
+    let file = File::open(root).context("opening project directory for the installer lock")?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => bail!(
+            "another Laravel MCP Kit command is running in {}; wait for it to finish before retrying",
+            root.display()
+        ),
+        Err(TryLockError::Error(error)) => {
+            Err(error).context("acquiring the project installer lock")
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub fn lock(_root: &Path) -> Result<File> {
+    bail!("project directory locking requires Unix")
+}
+
+pub fn require_clean(root: &Path) -> Result<()> {
+    match fs::symlink_metadata(root.join(RECOVERY)) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-        Ok(_) => anyhow::bail!(
-            "found {RECOVERY}; finish the running command or review RECOVER.txt before retrying"
+        Err(error) => Err(error).context("checking for an active recovery journal"),
+        Ok(_) => bail!(
+            "found active {RECOVERY}; review {REPORT} before retrying. If instructions or snapshots are missing, preserve the journal and compare the application with version control"
         ),
     }
+}
+
+fn private_dir(root: &Path, prefix: &str) -> std::io::Result<tempfile::TempDir> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(prefix);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(Permissions::from_mode(0o700));
+    }
+    builder.tempdir_in(root)
+}
+
+fn retire(project: &Project, journal: &Path) -> Result<()> {
+    let finished =
+        private_dir(&project.root, FINISHED).context("creating journal cleanup directory")?;
+    // Rename is the commit/rollback completion point. Never recursively delete an active
+    // journal: an interruption would leave a partial journal that looked uncommitted.
+    fs::rename(journal, finished.path().join("journal")).context("retiring recovery journal")?;
+    let path = finished.path().to_owned();
+    if let Err(error) = finished.close() {
+        eprintln!(
+            "warning: could not remove inactive journal at {}: {error}; remove it manually",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
+fn snapshot(
+    root: &Path,
+    side: &str,
+    relative: &str,
+    text: &str,
+    permissions: Option<&Permissions>,
+) -> Result<()> {
+    let path = root.join(side).join(relative);
+    fs::create_dir_all(path.parent().context("snapshot path has no parent")?)?;
+    write_snapshot(&path, text, permissions)
+        .with_context(|| format!("writing {side} snapshot of {relative}"))
+}
+
+fn write_snapshot(path: &Path, text: &str, permissions: Option<&Permissions>) -> Result<()> {
+    let mut file = File::create_new(path)?;
+    file.write_all(text.as_bytes())?;
+    if let Some(permissions) = permissions {
+        file.set_permissions(permissions.clone())?;
+    }
+    file.sync_all()?;
+    Ok(())
 }
 
 fn make_dirs(path: &Path, created: &mut Vec<PathBuf>) -> Result<()> {
@@ -215,20 +342,31 @@ fn make_dirs(path: &Path, created: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-fn replace(path: &Path, content: &str, existed: bool) -> Result<()> {
+fn publish(
+    path: &Path,
+    content: &str,
+    original: Option<&FileState>,
+    recheck: impl FnOnce() -> Result<()>,
+) -> Result<FileState> {
     let dir = path.parent().context("file has no parent")?;
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    let mut file = tempfile::Builder::new()
+        .prefix(".laravel-mcp-write-")
+        .tempfile_in(dir)
+        .with_context(|| format!("staging replacement for {}", path.display()))?;
     file.write_all(content.as_bytes())?;
-    if existed {
+    if let Some(original) = original {
         file.as_file()
-            .set_permissions(fs::metadata(path)?.permissions())?;
-        file.as_file().sync_all()?;
+            .set_permissions(original.permissions.clone())?;
+    }
+    file.as_file().sync_all()?;
+    let state = FileState::from_metadata(file.as_file().metadata()?);
+    recheck()?;
+    if original.is_some() {
         file.persist(path)
             .with_context(|| format!("replacing {}", path.display()))?;
     } else {
-        file.as_file().sync_all()?;
         file.persist_noclobber(path)
             .with_context(|| format!("creating {}", path.display()))?;
     }
-    Ok(())
+    Ok(state)
 }

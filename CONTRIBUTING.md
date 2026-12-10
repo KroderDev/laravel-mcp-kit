@@ -19,7 +19,7 @@ Start with a failing test at the CLI or SDK boundary, make the smallest change t
 PATH="$PWD/target/debug:$PATH" bash fixtures/laravel/verify.sh --stock
 ```
 
-For ordinary CLI dependency updates, use `cargo update` and review the `Cargo.lock` diff. For generated-app compatibility changes, edit [`compatibility.toml`](compatibility.toml), verify both fixture variants, and record any new API assumptions in an ADR. A dependency resolution alone does not qualify a new row. Keep template changes reviewable; customized app code is not automatically upgraded.
+For ordinary CLI dependency updates, use `cargo update` and review the `Cargo.lock` diff. For generated-app compatibility changes, edit [`compatibility.toml`](compatibility.toml), verify both fixture variants, and record any new API assumptions in an ADR. Keep template changes reviewable; the CLI does not rewrite customized app code to match its templates.
 
 ## Dependency and code scanning
 

@@ -8,6 +8,6 @@ diff --git a/src/mcp/tools/mod.rs b/src/mcp/tools/mod.rs
 +mod probe;
 
  pub(super) fn router() -> ToolRouter<Server> {
--    ToolRouter::new() + Server::example_routes()
-+    ToolRouter::new() + Server::example_routes() + Server::probe_routes()
+-    Server::example_routes()
++    Server::example_routes() + Server::probe_routes()
  }

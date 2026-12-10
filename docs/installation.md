@@ -1,17 +1,31 @@
 # Installation and recovery
 
-Use `cargo laravel-mcp init --dry-run` from a clean application working tree. The dry run shows changes to source, `Cargo.toml` and `Cargo.lock` without applying the plan or building the app. Cargo may still resolve/download crates into its cache. The kit stages manifest and lockfile edits separately and refuses resolutions that discard existing locked package identities. Resolve incompatible dependency constraints yourself before retrying.
+Use `cargo laravel-mcp init --dry-run` from a clean application working tree. It previews source, manifest, and lockfile changes without applying them or building the app. Cargo may still populate its cache. Initialization refuses resolutions that discard existing locked dependency identities.
 
-The initial compatibility row covers one standalone official scaffold with a single binary. Custom bootstrap shapes, workspaces, `[patch]`/`[replace]`, path/git/alternate-registry dependencies and manually installed `rmcp` are outside automatic installation. Generated files and `.laravel-mcp.toml` belong in your application's version control. Re-running `init` does not replace customized source. The CLI formats new Rust files and makes localized edits to existing modules and the native tool router. Dynamic registrations that cannot be recognized statically still require compilation and review.
+Automatic installation targets the [supported standalone scaffold](../README.md#compatibility). Commit the application source, its MIT notice, and Cargo changes. You can uninstall the CLI as soon as you finish. Only run these commands on apps you trust: Cargo can execute build scripts, and `doctor` also boots application providers.
 
-Keep other writers idle during installation. Compile verification runs `cargo check --locked --all-targets` and can execute Cargo build scripts; `doctor` also boots application providers. Only run these commands on applications you trust.
+## Recognizing an integration
+
+- `init` checks for an `rmcp` dependency and a literal `mcp:serve` Laravel command registration under `src/`. With both present and Streamable HTTP enabled in the locked graph, it leaves the project untouched. Partial or conflicting evidence is an error. With neither, it checks the scaffold and refuses existing modules or files that would collide with the new source.
+- `doctor` reports the actual resolved versions and checks the transport feature, production and test-target compilation, and `mcp:serve --check`. A manual integration can use different modules, bootstrap code, router composition, or dependency versions. Its check mode must validate settings and exit without binding. The kit's own fixtures exercise wire behavior; `doctor` does not start a listening server or test tools.
+- `add tool` edits the recognizable composition in `src/mcp/tools/mod.rs`: unconditional external modules under `src/mcp`, a `Server` wired to `tools::router()`, and a sum of native `Server::<module>_routes()` calls. If the shape differs, add the `#[tool]` and compose its `#[tool_router]` routes manually. No registration outside normal Rust and rmcp is required.
+
+The CLI works on standalone apps with the `app` library and one binary at the usual scaffold paths. Source inspection is not Rust name resolution or macro expansion. For example, a renamed command attribute or generated registration may not be recognized; when that happens, work directly in the application. Dependency information stays in Cargo: the manifest declares requirements, the lockfile records the resolution, and `cargo metadata --locked` reports the graph and features.
+
+## How writes are coordinated
+
+Commands take the same exclusive project-directory lock before Cargo discovery, even when run from a subdirectory. The OS releases it on exit. The lock requires Unix and is verified on Linux.
+
+Before editing the app, the CLI publishes a complete `.laravel-mcp-recovery/` journal. Files are replaced atomically one at a time, retaining existing permissions; new files never overwrite existing ones. Rollback checks bytes, permissions, and file identity. It preserves divergent paths, restores unaffected paths, and keeps the active journal if rollback is incomplete. After success or full rollback, the CLI moves the journal out of the active location before deleting it.
+
+Pause other writers: they do not take the lock and can race between a check and a write. This is not a multi-file atomic transaction or a power-loss guarantee. Cargo caches, build effects, and metadata beyond basic permissions are outside rollback.
 
 ## After a failed or interrupted write
 
-The CLI attempts to roll back changes still matching its planned output, leaving divergent files untouched. If a run is interrupted or rollback cannot finish, commands that write will refuse to continue while `.laravel-mcp-recovery/` exists:
+All project commands stop while `.laravel-mcp-recovery/` exists. The journal records planned changes, not which writes ran or which have been rolled back. Recovery is manual.
 
-1. Stop any outstanding kit command and read `RECOVER.txt`. If the journal was interrupted before that file was written, the kit had not started applying project edits.
-2. Compare each listed live path to `before/` and `after/` in the journal and to your version control diff. Restore a file matching `after/` from `before/`; if there was no original, remove the planned new file. Leave already restored paths alone. Merge or retain divergent files manually.
-3. Remove `.laravel-mcp-recovery/` only once reconciled. Run a fresh dry run before applying again.
+1. Stop any outstanding kit command and its Cargo children, then read `.laravel-mcp-recovery/RECOVER.txt`. If instructions or snapshots are missing, keep the journal and compare the app with version control or a trusted backup. An empty journal does not prove that nothing changed.
+2. Compare each live path with `before/` (original bytes and permissions), `after/` (planned bytes), and your diff. Restore or remove only changes you can attribute to the kit. Leave restored paths alone and keep or merge divergent edits manually.
+3. Once reconciled, move or remove the journal and run a fresh dry run before retrying.
 
-The plan is not an atomic multi-file filesystem transaction. It detects content changes at checkpoints, not all races with simultaneous writers. Cargo caches, build output, and other side effects of app code are not rolled back. Keep the recovery directory out of commits.
+After stopping the processes and reviewing the app and journal, remove any leftover `.laravel-mcp-staging-*`, `.laravel-mcp-finished-*`, or `.laravel-mcp-write-*` scratch paths. Keep these and the recovery journal out of commits.

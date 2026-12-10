@@ -19,7 +19,7 @@ impl Server {
         // Laravel enables reqwest's rustls-no-provider mode, even for HTTP tests.
         #[allow(deprecated)] // Ring is sufficient for this loopback HTTP test client.
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let child = Command::new(env!("CARGO_BIN_EXE___APP_BIN__"))
+        let child = Command::new(env!("CARGO_BIN_EXE_laravel-rust-skeleton"))
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .arg("mcp:serve")
             .env("MCP_BIND", "127.0.0.1:0")

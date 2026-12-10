@@ -5,5 +5,5 @@ use super::server::Server;
 mod example;
 
 pub(super) fn router() -> ToolRouter<Server> {
-    ToolRouter::new() + Server::example_routes()
+    Server::example_routes()
 }

@@ -1,8 +1,9 @@
-use rmcp::{handler::server::wrapper::Parameters, schemars, tool, tool_router};
+use rmcp::{handler::server::wrapper::Parameters, schemars, serde, tool, tool_router};
 
 use super::Server;
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(crate = "rmcp::serde")]
 struct Greeting {
     name: String,
 }

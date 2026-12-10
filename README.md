@@ -12,7 +12,7 @@ The processes share application code, not memory. Scale or restart MCP replicas 
 
 ## Quick start
 
-This community-maintained project is unaffiliated with Laravel. The initial release is experimental and the crate is not yet published. Install from this checkout with Rust 1.100.1 and `rustfmt`:
+This community-maintained project is unaffiliated with Laravel. The crate is not yet published. Install from this checkout on Linux with Rust 1.100.1 and `rustfmt`:
 
 ```sh
 cargo install --path . --locked
@@ -25,7 +25,6 @@ cargo laravel-mcp init --dry-run      # preview the source, manifest and lockfil
 cargo laravel-mcp init               # generate the integration and verify compilation
 cargo laravel-mcp doctor             # compile and check settings without binding
 cargo laravel-mcp add tool GetProfile # add a native rmcp tool to the router
-cargo test --locked --test mcp_smoke  # official SDK client against a subprocess
 ```
 
 Start the MCP command with `cargo run -- mcp:serve` in the supported single-binary scaffold. Connect a Streamable HTTP client to `http://127.0.0.1:8081/mcp` and call `greet` with `{"name":"Laravel"}`.
@@ -49,10 +48,11 @@ Each tool invocation enters a fresh Laravel context with access to application s
 | `src/console/mcp.rs`, `src/config/mcp.rs` | Laravel command and settings |
 | `src/mcp/` | `rmcp` server, runtime limits, app-owned authentication seam and tool router |
 | `src/mcp/tools/` | Native tool definitions; implement the generated placeholders here |
-| `tests/mcp_smoke.rs` | Discovery and invocation through the official SDK |
-| `.laravel-mcp.toml` | Installed template generation |
+| `src/mcp/LICENSE-MIT` | Copyright and license notice for the copied source |
 
-Review and commit the generated code, manifest and lockfile in your app. It builds without Laravel MCP Kit installed. `init` preserves existing edits; it does not upgrade templates. See the [installation and recovery guide](docs/installation.md) for conflict handling and interrupted writes.
+Review and commit the source, `Cargo.toml`, and `Cargo.lock` in your app. There is no installer marker or runtime dependency on the kit. You can uninstall the CLI and maintain tools directly: define `#[tool]` methods in a `#[tool_router]` impl and compose those routes in your `ToolRouter`.
+
+Laravel MCP Kit generates application source, not a permanent integration ecosystem. Prefer native framework conventions and existing sources of truth over generator-specific contracts. See the [installation and recovery guide](docs/installation.md) for what the optional CLI can diagnose and safely edit.
 
 ## Compatibility
 
@@ -60,7 +60,7 @@ Review and commit the generated code, manifest and lockfile in your app. It buil
 | --- | --- | --- | --- |
 | `0.3.0` | [`v0.3.0`](https://github.com/laravel/rust/tree/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | `3.13.0` | Rust `1.100.1`, Linux |
 
-The CLI expects the scaffold's `app` library, `app::configure().run()` entry point, and ordinary registry dependencies. Workspaces, custom bootstraps, dependency patches and preexisting `rmcp` integrations are outside automatic initialization. See [`compatibility.toml`](compatibility.toml).
+Fresh `init` targets the scaffold's `app` library, `app::configure().run()` entry point, and ordinary registry dependencies. Workspaces, custom bootstraps, dependency patches, and partial MCP setups are outside automatic initialization. `doctor` can check hand-written integrations in a supported package shape if they expose `mcp:serve --check`. See [`compatibility.toml`](compatibility.toml) for the baseline used by fresh `init`.
 
 ## Configuration and deployment
 
