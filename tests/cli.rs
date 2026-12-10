@@ -69,6 +69,58 @@ fn cli(root: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[cfg(unix)]
+#[test]
+fn competing_commands_stop_before_planning_without_a_journal() {
+    let fixture = project("=0.0.0");
+    let root = fixture.path();
+    let lock = fs::File::open(root).unwrap();
+    lock.try_lock().unwrap();
+    for args in [
+        &["init"][..],
+        &["init", "--dry-run"],
+        &["doctor"],
+        &["add", "tool", "Example"],
+    ] {
+        let output = cli(&root.join("src"), args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && stderr.contains("another Laravel MCP Kit command is running"),
+            "{stderr}"
+        );
+    }
+    assert!(!root.join(".laravel-mcp-recovery").exists());
+    assert!(!root.join("Cargo.lock").exists());
+    drop(lock);
+    assert!(
+        String::from_utf8_lossy(&init(root).stderr)
+            .contains("unsupported Laravel Rust requirement")
+    );
+}
+
+#[test]
+fn incomplete_active_journal_is_preserved_without_assuming_no_writes() {
+    let fixture = project("*");
+    let root = fixture.path();
+    write(
+        root,
+        ".laravel-mcp-recovery/before/src/lib.rs",
+        "original source\n",
+    );
+    let output = init(root);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("incomplete or unrecognized recovery journal"),
+        "{stderr}"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join(".laravel-mcp-recovery/before/src/lib.rs")).unwrap(),
+        "original source\n"
+    );
+    assert!(!root.join("Cargo.lock").exists());
+}
+
 #[test]
 fn legacy_markers_do_not_identify_a_revision_even_if_they_parse() {
     let fixture = project("*");

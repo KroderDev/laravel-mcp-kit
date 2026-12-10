@@ -54,8 +54,10 @@ fn main() -> Result<()> {
         args.next();
     }
     let cli = Cli::parse_from(std::iter::once(executable).chain(args));
-    let project = Project::discover()?;
-    plan::require_clean(&project)?;
+    let root = Project::locate()?;
+    let _lock = plan::lock(&root)?;
+    plan::require_clean(&root)?;
+    let project = Project::discover(root)?;
     match cli.command {
         Command::Init { dry_run } => init(&project, dry_run),
         Command::Doctor => diagnostics::doctor(&project),
@@ -144,7 +146,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     );
     changes.print(dry_run);
     if dry_run {
-        println!("Dry run: no project files changed.");
+        println!("Dry run: no scaffold files changed.");
         return Ok(());
     }
     changes.apply(project, || {

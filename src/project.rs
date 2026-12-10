@@ -14,10 +14,37 @@ pub struct Project {
 }
 
 impl Project {
-    pub fn discover() -> Result<Self> {
-        let info = MetadataCommand::new().no_deps().exec().context(
-            "discovering project with cargo metadata; run inside a Laravel Rust package",
-        )?;
+    /// Locate the standalone manifest without asking Cargo to read it before we hold the lock.
+    pub fn locate() -> Result<PathBuf> {
+        let current = env::current_dir()?.canonicalize()?;
+        for dir in current.ancestors() {
+            match fs::symlink_metadata(dir.join("Cargo.toml")) {
+                Ok(meta) => {
+                    ensure!(
+                        meta.is_file(),
+                        "expected a regular Cargo.toml in {}",
+                        dir.display()
+                    );
+                    return Ok(dir.to_owned());
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("locating Cargo.toml in {}", dir.display()));
+                }
+            }
+        }
+        anyhow::bail!("no Cargo.toml found; run inside a Laravel Rust package")
+    }
+
+    pub fn discover(root: PathBuf) -> Result<Self> {
+        let info = MetadataCommand::new()
+            .current_dir(&root)
+            .no_deps()
+            .exec()
+            .context(
+                "discovering project with cargo metadata; run inside a Laravel Rust package",
+            )?;
         let package = info
             .root_package()
             .context("expected a root package (virtual workspaces are not supported)")?;
@@ -26,7 +53,10 @@ impl Project {
                 && package.manifest_path.parent() == Some(&info.workspace_root),
             "expected a standalone Laravel Rust package; multi-package workspaces are not supported"
         );
-        let root = info.workspace_root.as_std_path().canonicalize()?;
+        ensure!(
+            info.workspace_root.as_std_path().canonicalize()? == root,
+            "Cargo workspace root differs from the locked project directory"
+        );
         let library = package
             .targets
             .iter()
@@ -81,9 +111,14 @@ impl Project {
             .with_context(|| format!("expected {relative} in the Laravel scaffold"))
     }
 
-    /// Check all path components; never traverse symlinks when inspecting or modifying the scaffold.
+    /// Reject symlinks observed during inspection. This is not a race-free path lookup.
     pub fn path(&self, relative: &str) -> Result<Option<PathBuf>> {
         let mut path = self.root.clone();
+        ensure!(
+            fs::symlink_metadata(&path)?.is_dir(),
+            "project root changed: {}",
+            path.display()
+        );
         let mut parts = Path::new(relative).components().peekable();
         while let Some(part) = parts.next() {
             let Component::Normal(part) = part else {
