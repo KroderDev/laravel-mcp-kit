@@ -1,5 +1,6 @@
 mod compat;
 mod diagnostics;
+mod installation;
 mod manifest;
 mod plan;
 mod project;
@@ -11,6 +12,7 @@ use std::env;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
+use installation::Installation;
 use plan::Plan;
 use project::Project;
 
@@ -54,8 +56,6 @@ fn main() -> Result<()> {
     let cli = Cli::parse_from(std::iter::once(executable).chain(args));
     let project = Project::discover()?;
     plan::require_clean(&project)?;
-    compat::declared(&project)?;
-    source::bootstrap(&project)?;
     match cli.command {
         Command::Init { dry_run } => init(&project, dry_run),
         Command::Doctor => diagnostics::doctor(&project),
@@ -66,13 +66,15 @@ fn main() -> Result<()> {
 }
 
 fn init(project: &Project, dry_run: bool) -> Result<()> {
-    if project.read(templates::MARKER)?.is_some() {
-        diagnostics::installed(project)?;
+    if Installation::read(project)?.is_some() {
+        diagnostics::check(project)?;
         println!(
             "MCP is already initialized. No changes; existing source retained. Run `cargo laravel-mcp doctor` for verification."
         );
         return Ok(());
     }
+    compat::declared(project)?;
+    source::bootstrap(project)?;
     source::command_conflicts(project, false)?;
     for path in [
         "src/config/mcp/mod.rs",
@@ -133,11 +135,12 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     compat::locked_versions_preserved(&baseline_lock, &new_lock)?;
     changes.add("Cargo.toml", Some(original), updated)?;
     changes.add("Cargo.lock", lock, new_lock)?;
-    changes.add(templates::MARKER, None, templates::VERSION.to_owned())?;
+    changes.add(installation::MARKER, None, Installation::marker())?;
     println!(
-        "Laravel Rust {} + rmcp {} (template v1)",
+        "Laravel Rust {} + rmcp {} (template {})",
         compat::laravel_version(),
-        compat::rmcp_version()
+        compat::rmcp_version(),
+        compat::template_revision()
     );
     changes.print(dry_run);
     if dry_run {

@@ -12,6 +12,12 @@ static MATRIX: LazyLock<DocumentMut> = LazyLock::new(|| {
         .expect("valid embedded compatibility matrix")
 });
 
+pub fn template_revision() -> &'static str {
+    MATRIX["template-revision"]
+        .as_str()
+        .expect("template revision string")
+}
+
 pub fn laravel_version() -> &'static str {
     MATRIX["laravel"].as_str().expect("Laravel version string")
 }

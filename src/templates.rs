@@ -8,13 +8,10 @@ use heck::ToSnakeCase;
 
 use crate::project::Project;
 
-pub const MARKER: &str = ".laravel-mcp.toml";
-pub const VERSION: &str = "template = \"v1\"\n";
-
 macro_rules! embedded {
     ($($name:literal),+ $(,)?) => {
         &[
-            $(($name, include_str!(concat!("../templates/v1/", $name)))),+,
+            $(($name, include_str!(concat!("../templates/r1/", $name)))),+,
             ("src/mcp/LICENSE-MIT", include_str!("../LICENSE")),
         ]
     };
@@ -51,7 +48,7 @@ pub fn tool_name(name: &str) -> Result<String> {
 }
 
 pub fn tool(name: &str) -> String {
-    include_str!("../templates/v1/tool.rs.in").replace("__TOOL__", name)
+    include_str!("../templates/r1/tool.rs.in").replace("__TOOL__", name)
 }
 
 pub fn format(project: &Project, source: &str) -> Result<String> {
