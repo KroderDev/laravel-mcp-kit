@@ -14,7 +14,7 @@ include = [
     "/README.md", "/CHANGELOG.md", "/LICENSE", "/SECURITY.md", "/CONTRIBUTING.md",
     "/compatibility.toml", "/rust-toolchain.toml",
 ]
-publish = false
+publish = ["crates-io"]
 
 [dependencies]
 anyhow = "1"

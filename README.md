@@ -12,7 +12,13 @@ The processes share application code, not memory. Scale or restart MCP replicas 
 
 ## Quick start
 
-This community-maintained project is unaffiliated with Laravel. The crate is not yet published. Install from this checkout on Linux with Rust 1.100.1 and `rustfmt`:
+This community-maintained project is unaffiliated with Laravel. Use Rust 1.100.1 and `rustfmt` on Linux. Once the first release is published, install from [crates.io](https://crates.io/crates/cargo-laravel-mcp):
+
+```sh
+cargo install cargo-laravel-mcp --locked
+```
+
+The `.crate` source archives are also available from [GitHub Releases](https://github.com/KroderDev/laravel-mcp-kit/releases) once published. To install from a local checkout instead:
 
 ```sh
 cargo install --path . --locked
