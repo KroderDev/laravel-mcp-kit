@@ -2,7 +2,7 @@
 
 Use `cargo laravel-mcp init --dry-run` from a clean application working tree. It previews source, manifest, and lockfile changes without applying them or building the app. Cargo may still populate its cache. Initialization refuses resolutions that discard existing locked dependency identities.
 
-Automatic installation targets the [supported standalone scaffold](../README.md#compatibility). Commit the application source, its MIT notice, and Cargo changes. You can uninstall the CLI as soon as you finish. Only run these commands on apps you trust: Cargo can execute build scripts, and `doctor` also boots application providers.
+Automatic installation targets the [supported standalone scaffold](../README.md#compatibility). Commit the generated application source and Cargo changes. The kit's [generated-code exception](../README.md#verification-and-licensing) does not require you to include the kit's MIT notice. You can uninstall the CLI as soon as you finish. Only run these commands on apps you trust: Cargo can execute build scripts, and `doctor` also boots application providers.
 
 ## Recognizing an integration
 

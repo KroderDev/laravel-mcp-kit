@@ -1,6 +1,6 @@
 # Laravel MCP Kit
 
-**Own your MCP integration.**
+**MCP scaffolding CLI for Laravel Rust.**
 
 [![crates.io version](https://img.shields.io/crates/v/cargo-laravel-mcp?label=crates.io)](https://crates.io/crates/cargo-laravel-mcp)
 [![Latest GitHub release](https://img.shields.io/github/v/release/KroderDev/laravel-mcp-kit?label=GitHub%20release)](https://github.com/KroderDev/laravel-mcp-kit/releases/latest)
@@ -8,58 +8,70 @@
 [![Codecov](https://codecov.io/gh/KroderDev/laravel-mcp-kit/branch/main/graph/badge.svg)](https://app.codecov.io/gh/KroderDev/laravel-mcp-kit)
 [![License](https://img.shields.io/github/license/KroderDev/laravel-mcp-kit)](LICENSE)
 
-Source-first MCP scaffolding for Laravel Rust. Generate native integrations powered by the [official Rust MCP SDK (`rmcp`)](https://github.com/modelcontextprotocol/rust-sdk), with shared application bootstrap, a dedicated MCP process, and independent horizontal scaling.
+Add a Model Context Protocol (MCP) server to an existing Laravel Rust app. The kit generates a standalone Streamable HTTP server and native tools using the [official Rust MCP SDK (`rmcp`)](https://github.com/modelcontextprotocol/rust-sdk). Your app owns the generated code, and your tools can reuse Laravel services and database access.
 
-![One Laravel bootstrap definition feeds separate HTTP, MCP and queue worker processes. Each replica has its own Laravel container, Tokio runtime and lifecycle.](docs/architecture/processes.svg)
-
-The processes share application code, not memory. Scale or restart MCP replicas independently of web and queue workloads. The replica counts are illustrative; the kit does not provision Kubernetes resources.
+This is a community-maintained project unaffiliated with Laravel. It targets Laravel Rust, not PHP Laravel.
 
 ## Quick start
 
-This community-maintained project is unaffiliated with Laravel. Use Rust 1.100.1 and `rustfmt` on Linux. Install from [crates.io](https://crates.io/crates/cargo-laravel-mcp):
+Use an existing app based on the [supported standalone Laravel Rust 0.3.0 scaffold](#compatibility). The kit is verified on Linux with Rust `1.100.1` and `rustfmt`.
+
+### 1. Install the Cargo subcommand
+
+Install from [crates.io](https://crates.io/crates/cargo-laravel-mcp):
 
 ```sh
 cargo install cargo-laravel-mcp --locked
 ```
 
-The `.crate` source archives are also available from [GitHub Releases](https://github.com/KroderDev/laravel-mcp-kit/releases). To install from a local checkout instead:
+For a source install, run `cargo install --path . --locked` from a kit checkout. [GitHub Releases](https://github.com/KroderDev/laravel-mcp-kit/releases) also provides `.crate` source archives.
+
+### 2. Initialize MCP in your app
+
+From your app's root, preferably with a clean working tree, preview the source, manifest, and lockfile changes:
 
 ```sh
-cargo install --path . --locked
+cargo laravel-mcp init --dry-run
 ```
 
-In a supported Laravel Rust app, from a clean working tree:
+Review the diff, then apply it and run the diagnostic check:
 
 ```sh
-cargo laravel-mcp init --dry-run      # preview the source, manifest and lockfile changes
-cargo laravel-mcp init               # generate the integration and verify compilation
-cargo laravel-mcp doctor             # compile and check settings without binding
-cargo laravel-mcp add tool GetProfile # add a native rmcp tool to the router
+cargo laravel-mcp init
+cargo laravel-mcp doctor
 ```
 
-Start the MCP command with `cargo run -- mcp:serve` in the supported single-binary scaffold. Connect a Streamable HTTP client to `http://127.0.0.1:8081/mcp` and call `greet` with `{"name":"Laravel"}`.
+`init` generates the integration and checks compilation. `doctor` also checks test-target compilation and boots your app to validate MCP settings without opening a listener.
+
+### 3. Start the server and try a tool
+
+From the same app root:
+
+```sh
+cargo run --locked -- mcp:serve
+```
+
+Connect an MCP client using **Streamable HTTP** at `http://127.0.0.1:8081/mcp`. List the tools, then call `greet` with `{"name":"Laravel"}`. It returns `Hello, Laravel!`.
+
+## Add a tool
+
+In an initialized app:
+
+```sh
+cargo laravel-mcp add tool GetProfile
+```
+
+This creates `src/mcp/tools/get_profile.rs`, registers it with the existing tool router, and checks compilation. Replace the placeholder with your app's behavior and a description for MCP clients. Restart the server, list tools again, and call `get_profile` to verify the implementation.
 
 ## Agent skill
 
-Install the [Laravel Rust MCP skill](https://github.com/KroderDev/laravel-mcp-kit/tree/main/skills/laravel-rust-mcp) from your Laravel Rust app directory:
+Install the [Laravel MCP Kit skill](https://github.com/KroderDev/laravel-mcp-kit/tree/main/skills/laravel-mcp-kit) from your app directory:
 
 ```sh
-npx skills add KroderDev/laravel-mcp-kit --skill laravel-rust-mcp
+npx skills add KroderDev/laravel-mcp-kit --skill laravel-mcp-kit
 ```
 
-The skill guides your coding agent through installing the Cargo CLI, initializing MCP, wiring `dev:mcp` into `package.json`, and creating and verifying native `rmcp` tools.
-
-## Independent execution
-
-The generated `mcp:serve` command uses Laravel's native bootstrap, just as `serve` and `queue:work` do. Run the workloads separately, substituting your application binary name for `app`:
-
-```sh
-./app serve        # web process
-./app mcp:serve    # MCP process; does not require the web process
-./app queue:work   # queue worker
-```
-
-Each tool invocation enters a fresh Laravel context with access to application services and the database. Web middleware and web session identity do not carry over. Stateless Streamable HTTP requires no replica affinity for the tested tool calls.
+The skill guides your coding agent through initialization, adding a `dev:mcp` watcher to `package.json`, and implementing and testing native `rmcp` tools.
 
 ## Generated source
 
@@ -69,9 +81,21 @@ Each tool invocation enters a fresh Laravel context with access to application s
 | `src/mcp/` | `rmcp` server, runtime limits, app-owned authentication seam and tool router |
 | `src/mcp/tools/` | Native tool definitions; implement the generated placeholders here |
 
-Review and commit the source, `Cargo.toml`, and `Cargo.lock` in your app. There is no installer marker or runtime dependency on the kit. You can uninstall the CLI and maintain tools directly: define `#[tool]` methods in a `#[tool_router]` impl and compose those routes in your `ToolRouter`.
+Review and commit the generated source, `Cargo.toml`, and `Cargo.lock` in your app. You can uninstall the CLI after scaffolding; it is not a runtime dependency. To maintain tools by hand, define `#[tool]` methods in a `#[tool_router]` impl and compose those routes in your `ToolRouter`.
 
-Laravel MCP Kit generates application source, not a permanent integration ecosystem. Prefer native framework conventions and existing sources of truth over generator-specific contracts. See the [installation and recovery guide](docs/installation.md) for what the optional CLI can diagnose and safely edit.
+## Independent execution
+
+![One Laravel bootstrap definition feeds separate HTTP, MCP and queue worker processes. Each replica has its own Laravel container, Tokio runtime and lifecycle.](docs/architecture/processes.svg)
+
+The three workloads share Laravel's application bootstrap, not process memory. Run and scale them separately using your own application binary in place of `app`:
+
+```sh
+./app serve        # web process
+./app mcp:serve    # MCP process
+./app queue:work   # queue worker
+```
+
+The kit does not provision infrastructure. Each tool invocation gets a fresh Laravel scope with access to application services and the database. Web middleware and web-session identity do not carry over; enforce your app's policies in protected tools. Ordinary stateless MCP calls do not need replica affinity.
 
 ## Compatibility
 
@@ -79,7 +103,7 @@ Laravel MCP Kit generates application source, not a permanent integration ecosys
 | --- | --- | --- | --- |
 | `0.3.0` | [`v0.3.0`](https://github.com/laravel/rust/tree/fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2) | `3.13.0` | Rust `1.100.1`, Linux |
 
-Fresh `init` targets the scaffold's `app` library, `app::configure().run()` entry point, and ordinary registry dependencies. Workspaces, custom bootstraps, dependency patches, and partial MCP setups are outside automatic initialization. `doctor` can check hand-written integrations in a supported package shape if they expose `mcp:serve --check`. See [`compatibility.toml`](compatibility.toml) for the baseline used by fresh `init`.
+Fresh `init` targets the scaffold's `app` library, single binary with an `app::configure().run()` entry point, and crates.io dependencies. Workspaces, custom bootstraps, dependency patches, and partial MCP setups are outside automatic initialization. `doctor` can check hand-written integrations in a supported package shape if they expose `mcp:serve --check`. See [`compatibility.toml`](compatibility.toml) for the baseline and the [installation and recovery guide](docs/installation.md) for CLI behavior and recovery steps.
 
 ## Configuration and deployment
 

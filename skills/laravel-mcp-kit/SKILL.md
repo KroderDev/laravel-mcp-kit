@@ -1,5 +1,5 @@
 ---
-name: laravel-rust-mcp
+name: laravel-mcp-kit
 description: >-
   Set up and use Laravel MCP Kit in an existing Laravel Rust application.
   Use this skill when asked to install cargo-laravel-mcp, initialize an MCP server,
@@ -9,7 +9,7 @@ description: >-
 license: MIT
 ---
 
-# Laravel Rust MCP
+# Laravel MCP Kit
 
 Run project commands in the **target Laravel Rust app root**, not in the kit checkout. The kit generates app-owned Rust source and Cargo changes. After initialization, `mcp:serve` is an app command and does not need the kit CLI at runtime.
 
