@@ -39,6 +39,16 @@ cargo laravel-mcp add tool GetProfile # add a native rmcp tool to the router
 
 Start the MCP command with `cargo run -- mcp:serve` in the supported single-binary scaffold. Connect a Streamable HTTP client to `http://127.0.0.1:8081/mcp` and call `greet` with `{"name":"Laravel"}`.
 
+## Agent skill
+
+Install the [Laravel Rust MCP skill](https://github.com/KroderDev/laravel-mcp-kit/tree/main/skills/laravel-rust-mcp) from your Laravel Rust app directory:
+
+```sh
+npx skills add KroderDev/laravel-mcp-kit --skill laravel-rust-mcp
+```
+
+The skill guides your coding agent through installing the Cargo CLI, initializing MCP, wiring `dev:mcp` into `package.json`, and creating and verifying native `rmcp` tools.
+
 ## Independent execution
 
 The generated `mcp:serve` command uses Laravel's native bootstrap, just as `serve` and `queue:work` do. Run the workloads separately, substituting your application binary name for `app`:
