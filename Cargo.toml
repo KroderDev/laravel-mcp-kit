@@ -3,11 +3,11 @@ name = "cargo-laravel-mcp"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.100.1"
-description = "Source-first MCP scaffolding for Laravel Rust with shared bootstrap and independently scalable MCP processes"
+description = "MCP scaffolding CLI for Laravel Rust. Generates app-owned rmcp tools and a standalone Streamable HTTP server."
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/KroderDev/laravel-mcp-kit"
-keywords = ["laravel", "mcp", "rmcp", "scaffolding", "code-generation"]
+keywords = ["laravel", "laravel-rust", "mcp", "rmcp", "scaffolding"]
 categories = ["command-line-utilities", "development-tools::cargo-plugins"]
 include = [
     "/src", "/templates", "/tests", "/fixtures", "/docs",
