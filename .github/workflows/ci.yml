@@ -16,35 +16,41 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install --component llvm-tools-preview
+      - run: rustup toolchain install
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo install cargo-llvm-cov --version 0.9.4 --locked
-      - name: Run CLI tests and generate coverage
-        run: cargo llvm-cov --locked --lcov --output-path target/lcov.info
+      - run: cargo test --locked
       - run: cargo package --list
       - run: cargo package --locked
+
+  generated-application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/kit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --component llvm-tools-preview
+      - run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      - name: Measure CLI coverage across tests and both upstream scaffolds
+        run: |
+          source <(cargo llvm-cov show-env --sh)
+          cargo test --locked
+          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
+          # Keep collecting profiles from the CLI without instrumenting the apps.
+          (
+            unset RUSTC_WRAPPER
+            export RUSTUP_TOOLCHAIN="$toolchain" PATH="$CARGO_TARGET_DIR/debug:$PATH"
+            export CARGO_TARGET_DIR="$PWD/target/fixture-app"
+            bash fixtures/laravel/verify.sh
+            bash fixtures/laravel/verify.sh --stock
+          )
+          cargo llvm-cov report --lcov --output-path target/lcov.info
       - name: Upload coverage reports to Codecov
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: target/lcov.info
           disable_search: true
-
-  generated-application:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - run: cargo build --locked
-      - name: Verify the SQLite and stock scaffolds
-        run: |
-          toolchain=$(rustup show active-toolchain | cut -d ' ' -f 1)
-          export RUSTUP_TOOLCHAIN="$toolchain" PATH="$CARGO_TARGET_DIR/debug:$PATH"
-          bash fixtures/laravel/verify.sh
-          bash fixtures/laravel/verify.sh --stock

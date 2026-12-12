@@ -119,16 +119,16 @@ async fn slow_body_saturates_http_admission_and_times_out() -> TestResult {
         .trim_start_matches("http://")
         .trim_end_matches("/mcp");
     let mut slow = tokio::net::TcpStream::connect(host).await?;
-    slow.write_all(format!("POST /mcp HTTP/1.1\r\nHost: {host}\r\nAccept: application/json, text/event-stream\r\nContent-Type: application/json\r\nAuthorization: Bearer fixture-alice\r\nContent-Length: 512\r\nConnection: close\r\n\r\n{{").as_bytes()).await?;
-    tokio::time::timeout(Duration::from_millis(800), async {
-        loop {
-            if post(&http, &server.url).send().await?.status() == StatusCode::SERVICE_UNAVAILABLE {
-                return Ok::<_, reqwest::Error>(());
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await??;
+    // Wait for the server to start reading the body before competing for the only slot.
+    slow.write_all(format!("POST /mcp HTTP/1.1\r\nHost: {host}\r\nAccept: application/json, text/event-stream\r\nContent-Type: application/json\r\nAuthorization: Bearer fixture-alice\r\nContent-Length: 512\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n").as_bytes()).await?;
+    let mut ready = [0; b"HTTP/1.1 100 Continue\r\n\r\n".len()];
+    tokio::time::timeout(Duration::from_secs(3), slow.read_exact(&mut ready)).await??;
+    assert_eq!(&ready, b"HTTP/1.1 100 Continue\r\n\r\n");
+    slow.write_all(b"{").await?;
+    assert_eq!(
+        post(&http, &server.url).send().await?.status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
     let mut response = [0; b"HTTP/1.1 504".len()];
     tokio::time::timeout(Duration::from_secs(3), slow.read_exact(&mut response)).await??;
     assert_eq!(&response, b"HTTP/1.1 504");

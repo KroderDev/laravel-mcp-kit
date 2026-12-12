@@ -37,12 +37,35 @@ assert cargo["dependencies"].keys() - scaffold["dependencies"].keys() <= {
 PY
 }
 
+sdk_version() {
+    python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["dependencies"]["rmcp"]["version"])'
+}
+
 enable_sdk_tests() {
-    local sdk
-    sdk=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["dependencies"]["rmcp"]["version"])')
     # The SDK HTTP client requires a Rustls provider even for the loopback test client.
-    cargo add --dev --no-default-features "rmcp@$sdk" --features transport-streamable-http-client-reqwest
+    cargo add --dev --no-default-features "rmcp@$(sdk_version)" --features transport-streamable-http-client-reqwest
     cargo add --dev --no-default-features rustls@0.23 --features ring
+}
+
+check_runtime_dependency() {
+    local sdk
+    sdk=$(sdk_version)
+    cp Cargo.toml "$work/runtime.toml"
+    cp Cargo.lock "$work/runtime.lock"
+    cargo remove --offline rmcp
+    cargo add --offline --dev --no-default-features "rmcp@$sdk" --features macros,server,transport-streamable-http-server
+    if cargo laravel-mcp doctor >"$work/dev-only" 2>&1; then
+        exit 1
+    fi
+    grep -F 'missing direct runtime dependency: rmcp' "$work/dev-only"
+    cargo remove --offline --dev rmcp
+    cargo add --offline --no-default-features "rmcp@$sdk" --features macros,server
+    if cargo laravel-mcp doctor >"$work/no-http" 2>&1; then
+        exit 1
+    fi
+    grep -F 'enable the `transport-streamable-http-server` feature on rmcp' "$work/no-http"
+    cp "$work/runtime.toml" Cargo.toml
+    cp "$work/runtime.lock" Cargo.lock
 }
 
 if [[ "${1:-}" == --stock ]]; then
@@ -84,6 +107,8 @@ PY
     cargo test --locked --test mcp_smoke
     exit 0
 fi
+
+python3 "$here/locked_dependencies.py"
 
 # Stop the command before Cargo metadata returns: no journal or scaffold edits.
 before=$(git status --porcelain --untracked-files=all)
@@ -146,6 +171,7 @@ if MCP_BIND=0.0.0.0:8081 MCP_ALLOW_REMOTE=true MCP_ALLOWED_HOSTS=localhost cargo
     exit 1
 fi
 grep -F 'requires application authentication enabled' "$work/doctor"
+check_runtime_dependency
 
 printf '\n// Edited by the application maintainer.\n' >>src/mcp/tools/example.rs
 cp src/mcp/tools/example.rs "$work/example.before"
@@ -156,6 +182,7 @@ assert_source_only
 cargo laravel-mcp doctor >"$work/customized"
 grep -F 'OK: application builds and MCP configuration is valid' "$work/customized"
 
+python3 "$here/tool_registration.py"
 enable_sdk_tests
 bash "$here/add-probe.sh" "$work/app"
 
@@ -228,7 +255,7 @@ rm -rf .laravel-mcp-recovery
 
 # A failed compile also uses conflict-aware rollback: even with unchanged bytes,
 # don't remove a new file whose permissions were edited by someone else.
-if FIXTURE_ROLLBACK_CONFLICT=1 cargo laravel-mcp add tool Interrupted >"$work/mode-conflict" 2>&1; then
+if FIXTURE_ROLLBACK_CONFLICT=chmod cargo laravel-mcp add tool Interrupted >"$work/mode-conflict" 2>&1; then
     exit 1
 fi
 grep -F 'fixture verification failure after chmod' "$work/mode-conflict"
@@ -239,6 +266,58 @@ python3 -c 'from pathlib import Path; assert Path("src/mcp/tools/interrupted.rs"
 cmp "$work/unrelated.before" src/mcp/tools/unrelated.txt
 rm src/mcp/tools/interrupted.rs
 rm -rf .laravel-mcp-recovery
+
+# A save interrupted in the middle of a UTF-8 character is still the user's
+# edit. Preserve its exact bytes but remove the untouched generated file.
+if FIXTURE_ROLLBACK_CONFLICT=partial-save cargo laravel-mcp add tool Interrupted >"$work/partial-save" 2>&1; then
+    exit 1
+fi
+grep -F 'rollback incomplete; preserved conflicting files' "$work/partial-save"
+printf '// caf\xc3' | cmp - src/mcp/tools/mod.rs
+test ! -e src/mcp/tools/interrupted.rs
+cmp "$work/router.clean" .laravel-mcp-recovery/before/src/mcp/tools/mod.rs
+cp "$work/router.clean" src/mcp/tools/mod.rs
+rm -rf .laravel-mcp-recovery
+
+if [[ $EUID != 0 ]]; then
+    # Lost access to the tools directory prevents safe rollback of either file.
+    if FIXTURE_READ_ONLY=tools cargo laravel-mcp add tool Interrupted >"$work/inaccessible" 2>&1; then
+        chmod u+rwx src/mcp/tools
+        exit 1
+    fi
+    chmod u+rwx src/mcp/tools
+    grep -F 'rollback incomplete; preserved conflicting files' "$work/inaccessible"
+    grep -F 'inspecting src/mcp/tools/interrupted.rs' "$work/inaccessible"
+    cmp "$work/router.clean" .laravel-mcp-recovery/before/src/mcp/tools/mod.rs
+    cmp src/mcp/tools/mod.rs .laravel-mcp-recovery/after/src/mcp/tools/mod.rs
+    cmp src/mcp/tools/interrupted.rs .laravel-mcp-recovery/after/src/mcp/tools/interrupted.rs
+    cp "$work/router.clean" src/mcp/tools/mod.rs
+    rm src/mcp/tools/interrupted.rs
+    rm -rf .laravel-mcp-recovery
+
+    # If only the root is read-only the source can be restored, but the
+    # recovery record must stay active until manual review.
+    if FIXTURE_READ_ONLY=root cargo laravel-mcp add tool Interrupted >"$work/read-only" 2>&1; then
+        chmod u+w .
+        exit 1
+    fi
+    chmod u+w .
+    grep -F 'changes rolled back but could not retire' "$work/read-only"
+    test ! -e src/mcp/tools/interrupted.rs
+    cmp "$work/router.clean" src/mcp/tools/mod.rs
+    test -f .laravel-mcp-recovery/RECOVER.txt
+    cmp "$work/router.clean" .laravel-mcp-recovery/before/src/mcp/tools/mod.rs
+    rm -rf .laravel-mcp-recovery
+
+    # Once the journal has been retired, cleanup failure is only a warning.
+    FIXTURE_READ_ONLY=journal cargo laravel-mcp add tool Archived >"$work/cleanup" 2>&1
+    chmod u+w .laravel-mcp-finished-*/journal/after/src/mcp/tools
+    grep -F 'could not remove inactive journal' "$work/cleanup"
+    test ! -e .laravel-mcp-recovery
+    test -f src/mcp/tools/archived.rs
+    cmp src/mcp/tools/mod.rs .laravel-mcp-finished-*/journal/after/src/mcp/tools/mod.rs
+    rm -rf .laravel-mcp-finished-*
+fi
 cp "$work/build.clean" build.rs
 
 # Editors may preserve a BOM, which Rust accepts. Keep it and the original comment.

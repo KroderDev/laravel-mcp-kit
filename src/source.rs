@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, fs, path::Path};
 
 use anyhow::{Context, Result, ensure};
-use syn::{Expr, Item, Stmt, visit::Visit};
+use syn::{Expr, Item, Stmt, ext::IdentExt, visit::Visit};
 
 use crate::project::Project;
 
@@ -58,7 +58,7 @@ pub fn add_module(source: &str, path: &str, declaration: &str) -> Result<String>
         !syntax
             .items
             .iter()
-            .any(|item| matches!(item, Item::Mod(m) if m.ident == "mcp")),
+            .any(|item| matches!(item, Item::Mod(m) if m.ident.unraw() == "mcp")),
         "existing `mcp` module in {path}; no changes made"
     );
     Ok(append(source, declaration))
@@ -205,32 +205,42 @@ struct Registrations {
     tools: Vec<String>,
 }
 
+fn is_mcp_serve(expr: &Expr) -> bool {
+    matches!(expr, Expr::Lit(value) if matches!(&value.lit,
+        syn::Lit::Str(value) if value.value() == "mcp:serve"))
+}
+
+fn registers_mcp_serve(index: usize, arg: &Expr) -> bool {
+    if let Expr::Assign(assign) = arg
+        && let Expr::Path(key) = assign.left.as_ref()
+    {
+        let key = &key.path;
+        if key.is_ident("aliases") || key.is_ident("visible_aliases") {
+            return matches!(assign.right.as_ref(), Expr::Array(values)
+                if values.elems.iter().any(is_mcp_serve));
+        }
+        return ["name", "alias", "visible_alias"]
+            .iter()
+            .any(|k| key.is_ident(k))
+            && is_mcp_serve(&assign.right);
+    }
+    index == 0 && is_mcp_serve(arg)
+}
+
 impl<'ast> Visit<'ast> for Registrations {
     fn visit_attribute(&mut self, attr: &'ast syn::Attribute) {
         if attr
             .path()
             .segments
             .last()
-            .is_some_and(|segment| segment.ident == "command")
+            .is_some_and(|segment| segment.ident.unraw() == "command")
         {
             let args = attr.parse_args_with(
                 syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated,
             );
             if let Ok(args) = args {
                 for (index, arg) in args.iter().enumerate() {
-                    let candidate = match arg {
-                        Expr::Assign(assign)
-                            if matches!(assign.left.as_ref(), Expr::Path(key)
-                            if ["name", "alias", "visible_alias"].iter().any(|k| key.path.is_ident(k))) =>
-                        {
-                            assign.right.as_ref()
-                        }
-                        _ if index == 0 => arg,
-                        _ => continue,
-                    };
-                    if matches!(candidate, Expr::Lit(value) if matches!(&value.lit,
-                        syn::Lit::Str(value) if value.value() == "mcp:serve"))
-                    {
+                    if registers_mcp_serve(index, arg) {
                         self.commands += 1;
                     }
                 }

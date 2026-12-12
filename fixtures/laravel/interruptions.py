@@ -48,5 +48,40 @@ def interrupt(work, phase):
         assert installer.wait(timeout=5) == -signal.SIGKILL
 
 
+def edit_during_resolution(work):
+    # Save an editor change while Cargo resolves in the sandbox. The installer
+    # must abandon the stale plan before publishing the journal or any source.
+    source = Path("src/lib.rs")
+    original = source.read_bytes()
+    manifest = Path("Cargo.toml").read_bytes()
+    cargo = work / "edit-and-resolve"
+    cargo.write_text('''#!/bin/sh
+for arg in "$@"; do
+    if [ "$arg" = --manifest-path ] && ! [ -e "$FIXTURE_EDITED" ]; then
+        printf '// saved by editor\\n' >> src/lib.rs
+        touch "$FIXTURE_EDITED"
+    fi
+done
+exec cargo "$@"
+''')
+    cargo.chmod(0o700)
+    env = {**os.environ, "CARGO": str(cargo), "FIXTURE_EDITED": str(work / "edited")}
+    try:
+        result = subprocess.run(
+            ["cargo-laravel-mcp", "init"], env=env, capture_output=True, text=True,
+        )
+        assert result.returncode and "src/lib.rs changed since planning" in result.stderr, result.stderr
+        assert source.read_bytes() == original + b"// saved by editor\n"
+        assert Path("Cargo.toml").read_bytes() == manifest
+        assert not Path("Cargo.lock").exists()
+        assert not Path("src/mcp").exists()
+        assert not Path(".laravel-mcp-recovery").exists()
+        assert not list(Path.cwd().glob(".laravel-mcp-staging-*"))
+    finally:
+        source.write_bytes(original)
+
+
 if __name__ == "__main__":
     interrupt(Path(sys.argv[1]), sys.argv[2])
+    if sys.argv[2] == "planning":
+        edit_during_resolution(Path(sys.argv[1]))

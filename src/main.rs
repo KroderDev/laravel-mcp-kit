@@ -75,15 +75,18 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
     }
     compat::declared(project)?;
     source::bootstrap(project)?;
-    for path in [
-        "src/config/mcp/mod.rs",
-        "src/console/mcp/mod.rs",
-        "src/mcp.rs",
-    ] {
-        ensure!(
-            project.path(path)?.is_none(),
-            "existing implementation at {path}; no changes made"
-        );
+    for &(path, _) in templates::FILES {
+        // Rust accepts either foo.rs or foo/mod.rs, but not both.
+        let alternative = match path.strip_suffix("/mod.rs") {
+            Some(module) => format!("{module}.rs"),
+            None => format!("{}/mod.rs", path.trim_end_matches(".rs")),
+        };
+        for candidate in [path, &alternative] {
+            ensure!(
+                project.path(candidate)?.is_none(),
+                "existing implementation at {candidate}; no changes made"
+            );
+        }
     }
     let mut changes = Plan::default();
     for (path, declaration) in source::MODULES {
@@ -92,10 +95,6 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
         changes.add(path, Some(original), updated)?;
     }
     for &(path, source) in templates::FILES {
-        ensure!(
-            project.path(path)?.is_none(),
-            "existing implementation at {path}; no changes made"
-        );
         changes.add(path, None, templates::format(project, source)?)?;
     }
 
