@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 208 208" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">Laravel MCP Kit</title>
+  <g fill="none" stroke="#ff2d20" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M18 42.25 60 18l42 24.25L60 66.5Z M102 42.25V101"/>
+    <path d="M60 66.5v58.75l85.5-49.36a21 21 0 0 1 21 36.375L120.19 139"/>
+    <path d="M18 42.25V149.5L102 198l85.5-49.36a21 21 0 0 0-21-36.375"/>
+    <path d="M156 94.075l-64.5 37.24a21 21 0 0 0 21 36.375L177 130.45"/>
+  </g>
+</svg>
