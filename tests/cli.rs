@@ -484,3 +484,28 @@ fn init_detects_command_collisions_with_raw_rust_identifiers() {
     write(root, "src/console/mod.rs", source);
     assert_init_refused(root, "found 1 registrations");
 }
+
+#[test]
+fn init_detects_mcp_in_a_laravel_commands_list_of_clap_aliases() {
+    let fixture = project("*");
+    let root = fixture.path();
+    for key in ["aliases", "visible_aliases"] {
+        let command = format!(
+            r#"#[derive(clap::Parser)]
+#[command(name = "internal:serve", {key} = ["dev:serve", "mcp:serve"])]
+struct Serve;
+
+#[laravel::console::command]
+impl Serve {{
+    async fn handle(self) -> laravel::Result<()> {{ Ok(()) }}
+}}
+"#
+        );
+        write(root, "src/console/mod.rs", &command);
+        assert_init_refused(root, "found 1 registrations");
+        assert_eq!(
+            fs::read_to_string(root.join("src/console/mod.rs")).unwrap(),
+            command
+        );
+    }
+}
