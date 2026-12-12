@@ -1,6 +1,6 @@
 # Laravel MCP Kit
 
-**MCP scaffolding CLI for Laravel Rust.**
+**Generate an MCP server for Laravel Rust. Keep the code in your app.**
 
 [![crates.io version](https://img.shields.io/crates/v/cargo-laravel-mcp?label=crates.io)](https://crates.io/crates/cargo-laravel-mcp)
 [![Latest GitHub release](https://img.shields.io/github/v/release/KroderDev/laravel-mcp-kit?label=GitHub%20release)](https://github.com/KroderDev/laravel-mcp-kit/releases/latest)
@@ -8,9 +8,11 @@
 [![Codecov](https://codecov.io/gh/KroderDev/laravel-mcp-kit/branch/main/graph/badge.svg)](https://app.codecov.io/gh/KroderDev/laravel-mcp-kit)
 [![License](https://img.shields.io/github/license/KroderDev/laravel-mcp-kit)](LICENSE)
 
-Add a Model Context Protocol (MCP) server to an existing Laravel Rust app. The kit generates a standalone Streamable HTTP server and native tools using the [official Rust MCP SDK (`rmcp`)](https://github.com/modelcontextprotocol/rust-sdk). Your app owns the generated code, and your tools can reuse Laravel services and database access.
+Run `cargo laravel-mcp init` in an existing Laravel Rust app to generate a standalone Model Context Protocol (MCP) server over Streamable HTTP. Your tools use the [official Rust MCP SDK (`rmcp`)](https://github.com/modelcontextprotocol/rust-sdk) and can reuse your Laravel services and database access. You can uninstall the CLI after generation.
 
 This is a community-maintained project unaffiliated with Laravel. It targets Laravel Rust, not PHP Laravel.
+
+![CLI demo: install the kit, initialize MCP, scaffold GetProfile, run doctor, and start the server. An MCP client calls greet and receives “Hello, Laravel!”](.github/assets/demo.gif)
 
 ## Quick start
 
