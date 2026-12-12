@@ -266,6 +266,31 @@ python3 -c 'from pathlib import Path; assert Path("src/mcp/tools/interrupted.rs"
 cmp "$work/unrelated.before" src/mcp/tools/unrelated.txt
 rm src/mcp/tools/interrupted.rs
 rm -rf .laravel-mcp-recovery
+
+# If the project becomes read-only during verification, the source can still
+# be restored, but the recovery record must stay active until manual review.
+if [[ $EUID != 0 ]]; then
+    if FIXTURE_READ_ONLY=root cargo laravel-mcp add tool Interrupted >"$work/read-only" 2>&1; then
+        chmod u+w .
+        exit 1
+    fi
+    chmod u+w .
+    grep -F 'changes rolled back but could not retire' "$work/read-only"
+    test ! -e src/mcp/tools/interrupted.rs
+    cmp "$work/router.clean" src/mcp/tools/mod.rs
+    test -f .laravel-mcp-recovery/RECOVER.txt
+    cmp "$work/router.clean" .laravel-mcp-recovery/before/src/mcp/tools/mod.rs
+    rm -rf .laravel-mcp-recovery
+
+    # Once the journal has been retired, cleanup failure is only a warning.
+    FIXTURE_READ_ONLY=journal cargo laravel-mcp add tool Archived >"$work/cleanup" 2>&1
+    chmod u+w .laravel-mcp-finished-*/journal/after/src/mcp/tools
+    grep -F 'could not remove inactive journal' "$work/cleanup"
+    test ! -e .laravel-mcp-recovery
+    test -f src/mcp/tools/archived.rs
+    cmp src/mcp/tools/mod.rs .laravel-mcp-finished-*/journal/after/src/mcp/tools/mod.rs
+    rm -rf .laravel-mcp-finished-*
+fi
 cp "$work/build.clean" build.rs
 
 # Editors may preserve a BOM, which Rust accepts. Keep it and the original comment.
