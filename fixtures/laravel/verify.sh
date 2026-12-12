@@ -255,7 +255,7 @@ rm -rf .laravel-mcp-recovery
 
 # A failed compile also uses conflict-aware rollback: even with unchanged bytes,
 # don't remove a new file whose permissions were edited by someone else.
-if FIXTURE_ROLLBACK_CONFLICT=1 cargo laravel-mcp add tool Interrupted >"$work/mode-conflict" 2>&1; then
+if FIXTURE_ROLLBACK_CONFLICT=chmod cargo laravel-mcp add tool Interrupted >"$work/mode-conflict" 2>&1; then
     exit 1
 fi
 grep -F 'fixture verification failure after chmod' "$work/mode-conflict"
@@ -267,9 +267,36 @@ cmp "$work/unrelated.before" src/mcp/tools/unrelated.txt
 rm src/mcp/tools/interrupted.rs
 rm -rf .laravel-mcp-recovery
 
-# If the project becomes read-only during verification, the source can still
-# be restored, but the recovery record must stay active until manual review.
+# A save interrupted in the middle of a UTF-8 character is still the user's
+# edit. Preserve its exact bytes but remove the untouched generated file.
+if FIXTURE_ROLLBACK_CONFLICT=partial-save cargo laravel-mcp add tool Interrupted >"$work/partial-save" 2>&1; then
+    exit 1
+fi
+grep -F 'rollback incomplete; preserved conflicting files' "$work/partial-save"
+printf '// caf\xc3' | cmp - src/mcp/tools/mod.rs
+test ! -e src/mcp/tools/interrupted.rs
+cmp "$work/router.clean" .laravel-mcp-recovery/before/src/mcp/tools/mod.rs
+cp "$work/router.clean" src/mcp/tools/mod.rs
+rm -rf .laravel-mcp-recovery
+
 if [[ $EUID != 0 ]]; then
+    # Lost access to the tools directory prevents safe rollback of either file.
+    if FIXTURE_READ_ONLY=tools cargo laravel-mcp add tool Interrupted >"$work/inaccessible" 2>&1; then
+        chmod u+rwx src/mcp/tools
+        exit 1
+    fi
+    chmod u+rwx src/mcp/tools
+    grep -F 'rollback incomplete; preserved conflicting files' "$work/inaccessible"
+    grep -F 'inspecting src/mcp/tools/interrupted.rs' "$work/inaccessible"
+    cmp "$work/router.clean" .laravel-mcp-recovery/before/src/mcp/tools/mod.rs
+    cmp src/mcp/tools/mod.rs .laravel-mcp-recovery/after/src/mcp/tools/mod.rs
+    cmp src/mcp/tools/interrupted.rs .laravel-mcp-recovery/after/src/mcp/tools/interrupted.rs
+    cp "$work/router.clean" src/mcp/tools/mod.rs
+    rm src/mcp/tools/interrupted.rs
+    rm -rf .laravel-mcp-recovery
+
+    # If only the root is read-only the source can be restored, but the
+    # recovery record must stay active until manual review.
     if FIXTURE_READ_ONLY=root cargo laravel-mcp add tool Interrupted >"$work/read-only" 2>&1; then
         chmod u+w .
         exit 1

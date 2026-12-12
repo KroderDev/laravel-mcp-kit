@@ -15,17 +15,21 @@ fn main() -> std::io::Result<()> {
     #[cfg(unix)]
     if let Ok(scope) = std::env::var("FIXTURE_READ_ONLY") {
         use std::os::unix::fs::PermissionsExt;
-        let dir = match scope.as_str() {
-            "root" => ".",
-            "journal" => ".laravel-mcp-recovery/after/src/mcp/tools",
+        let (dir, mode) = match scope.as_str() {
+            "root" => (".", 0o500),
+            "journal" => (".laravel-mcp-recovery/after/src/mcp/tools", 0o500),
+            "tools" => ("src/mcp/tools", 0o400),
             _ => panic!("unknown read-only scope"),
         };
-        return std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o500));
+        return std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode));
     }
     // A metadata-only edit on a newly generated file must survive failed verification.
     #[cfg(unix)]
-    if std::env::var_os("FIXTURE_ROLLBACK_CONFLICT").is_some() {
+    if let Ok(conflict) = std::env::var("FIXTURE_ROLLBACK_CONFLICT") {
         use std::os::unix::fs::PermissionsExt;
+        if conflict == "partial-save" {
+            return std::fs::write("src/mcp/tools/mod.rs", b"// caf\xc3");
+        }
         std::fs::set_permissions(
             "src/mcp/tools/interrupted.rs",
             std::fs::Permissions::from_mode(0o644),
