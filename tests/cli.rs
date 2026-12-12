@@ -250,6 +250,23 @@ fn init_requires_a_standalone_app_with_unambiguous_build_targets() {
 }
 
 #[test]
+fn init_never_stages_a_cargo_target_outside_the_application() {
+    let fixture = project("*");
+    let parent = tempfile::tempdir().unwrap();
+    let root = parent.path().join("app");
+    fs::rename(fixture.path(), &root).unwrap();
+    let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap()
+        + "[[example]]\nname='shared'\npath='../shared.rs'\n";
+    write(&root, "Cargo.toml", &manifest);
+    write(parent.path(), "shared.rs", "fn main() {}");
+    assert_init_refused(&root, "Cargo target");
+    assert_eq!(
+        fs::read_to_string(parent.path().join("shared.rs")).unwrap(),
+        "fn main() {}"
+    );
+}
+
+#[test]
 fn init_refuses_to_edit_a_shared_workspace_lockfile() {
     let fixture = project("*");
     let root = fixture.path();
@@ -310,6 +327,14 @@ fn init_does_not_rewrite_unsupported_dependency_declarations() {
     let optional = base.replace("default-features = false", "optional = true");
     write(root, "Cargo.toml", &optional);
     assert_init_refused(root, "non-optional crates.io Laravel Rust");
+
+    let inline = format!(
+        "dependencies = {{ laravel-rust = '*' }}\n{}",
+        base.split_once("[dependencies]").unwrap().0
+    );
+    write(root, "Cargo.toml", &inline);
+    assert_init_refused(root, "expected [dependencies] to be a standard TOML table");
+    assert_eq!(fs::read_to_string(root.join("Cargo.toml")).unwrap(), inline);
 }
 
 #[test]
@@ -383,6 +408,24 @@ fn init_refuses_both_rust_module_layouts_before_resolving() {
 }
 
 #[test]
+fn init_reports_unparseable_command_source_before_planning() {
+    let fixture = project("*");
+    let root = fixture.path();
+    let path = "src/console/unpublished.rs";
+    let unfinished = r#"#[laravel::command("mcp:serve")] fn pending() {"#;
+    write(root, path, unfinished);
+    let output = cli(root, &["init"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("parsing") && stderr.contains(path),
+        "{stderr}"
+    );
+    assert_eq!(fs::read_to_string(root.join(path)).unwrap(), unfinished);
+    assert!(!root.join(".laravel-mcp-recovery").exists());
+    assert!(!root.join("Cargo.lock").exists());
+}
+
+#[test]
 fn init_detects_a_duplicate_laravel_command_with_an_escaped_name() {
     let fixture = project("*");
     write(
@@ -431,4 +474,13 @@ fn init_refuses_an_existing_command_alias() {
         "{stderr}"
     );
     assert!(!fixture.path().join("Cargo.lock").exists());
+}
+
+#[test]
+fn init_detects_command_collisions_with_raw_rust_identifiers() {
+    let fixture = project("*");
+    let root = fixture.path();
+    let source = r#"#[laravel::r#command("other", visible_alias = "mcp:serve")] struct Other;"#;
+    write(root, "src/console/mod.rs", source);
+    assert_init_refused(root, "found 1 registrations");
 }

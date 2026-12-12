@@ -211,7 +211,7 @@ impl<'ast> Visit<'ast> for Registrations {
             .path()
             .segments
             .last()
-            .is_some_and(|segment| segment.ident == "command")
+            .is_some_and(|segment| segment.ident.unraw() == "command")
         {
             let args = attr.parse_args_with(
                 syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated,
