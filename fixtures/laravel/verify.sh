@@ -37,12 +37,35 @@ assert cargo["dependencies"].keys() - scaffold["dependencies"].keys() <= {
 PY
 }
 
+sdk_version() {
+    python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["dependencies"]["rmcp"]["version"])'
+}
+
 enable_sdk_tests() {
-    local sdk
-    sdk=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["dependencies"]["rmcp"]["version"])')
     # The SDK HTTP client requires a Rustls provider even for the loopback test client.
-    cargo add --dev --no-default-features "rmcp@$sdk" --features transport-streamable-http-client-reqwest
+    cargo add --dev --no-default-features "rmcp@$(sdk_version)" --features transport-streamable-http-client-reqwest
     cargo add --dev --no-default-features rustls@0.23 --features ring
+}
+
+check_runtime_dependency() {
+    local sdk
+    sdk=$(sdk_version)
+    cp Cargo.toml "$work/runtime.toml"
+    cp Cargo.lock "$work/runtime.lock"
+    cargo remove --offline rmcp
+    cargo add --offline --dev --no-default-features "rmcp@$sdk" --features macros,server,transport-streamable-http-server
+    if cargo laravel-mcp doctor >"$work/dev-only" 2>&1; then
+        exit 1
+    fi
+    grep -F 'missing direct runtime dependency: rmcp' "$work/dev-only"
+    cargo remove --offline --dev rmcp
+    cargo add --offline --no-default-features "rmcp@$sdk" --features macros,server
+    if cargo laravel-mcp doctor >"$work/no-http" 2>&1; then
+        exit 1
+    fi
+    grep -F 'enable the `transport-streamable-http-server` feature on rmcp' "$work/no-http"
+    cp "$work/runtime.toml" Cargo.toml
+    cp "$work/runtime.lock" Cargo.lock
 }
 
 if [[ "${1:-}" == --stock ]]; then
@@ -84,6 +107,8 @@ PY
     cargo test --locked --test mcp_smoke
     exit 0
 fi
+
+python3 "$here/locked_dependencies.py"
 
 # Stop the command before Cargo metadata returns: no journal or scaffold edits.
 before=$(git status --porcelain --untracked-files=all)
@@ -146,6 +171,7 @@ if MCP_BIND=0.0.0.0:8081 MCP_ALLOW_REMOTE=true MCP_ALLOWED_HOSTS=localhost cargo
     exit 1
 fi
 grep -F 'requires application authentication enabled' "$work/doctor"
+check_runtime_dependency
 
 printf '\n// Edited by the application maintainer.\n' >>src/mcp/tools/example.rs
 cp src/mcp/tools/example.rs "$work/example.before"
