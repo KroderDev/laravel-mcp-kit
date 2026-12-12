@@ -156,6 +156,7 @@ assert_source_only
 cargo laravel-mcp doctor >"$work/customized"
 grep -F 'OK: application builds and MCP configuration is valid' "$work/customized"
 
+python3 "$here/tool_registration.py"
 enable_sdk_tests
 bash "$here/add-probe.sh" "$work/app"
 
