@@ -1,7 +1,7 @@
 use std::{collections::BTreeSet, fs, path::Path};
 
 use anyhow::{Context, Result, ensure};
-use syn::{Expr, Item, Stmt, visit::Visit};
+use syn::{Expr, Item, Stmt, ext::IdentExt, visit::Visit};
 
 use crate::project::Project;
 
@@ -58,7 +58,7 @@ pub fn add_module(source: &str, path: &str, declaration: &str) -> Result<String>
         !syntax
             .items
             .iter()
-            .any(|item| matches!(item, Item::Mod(m) if m.ident == "mcp")),
+            .any(|item| matches!(item, Item::Mod(m) if m.ident.unraw() == "mcp")),
         "existing `mcp` module in {path}; no changes made"
     );
     Ok(append(source, declaration))
