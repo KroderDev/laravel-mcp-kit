@@ -69,6 +69,21 @@ fn cli(root: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+#[test]
+fn add_rejects_names_that_normalize_to_rust_2024_keywords_before_setup() {
+    let fixture = project("*");
+    for name in ["Type", "Gen"] {
+        let output = cli(fixture.path(), &["add", "tool", name]);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains("not a usable Rust tool module name"),
+            "{name}: {stderr}"
+        );
+    }
+    assert!(!fixture.path().join("src/mcp").exists());
+    assert!(!fixture.path().join("Cargo.lock").exists());
+}
+
 #[cfg(unix)]
 #[test]
 fn competing_commands_stop_before_planning_without_a_journal() {
