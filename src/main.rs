@@ -135,7 +135,7 @@ fn init(project: &Project, dry_run: bool) -> Result<()> {
         diagnostics::compile(project)
     })?;
     println!(
-        "MCP initialized. Run `cargo run --bin {} -- mcp:serve` and connect to http://127.0.0.1:8081/mcp.",
+        "MCP initialized. Run `cargo run --locked --bin {} -- mcp:serve` and connect to the URL it prints (default http://127.0.0.1:8081/mcp).",
         project.binary
     );
     Ok(())
@@ -146,9 +146,7 @@ fn add_tool(project: &Project, name: &str) -> Result<()> {
     diagnostics::require_integration(project)
         .context("run `cargo laravel-mcp doctor` for integration diagnostics")?;
     diagnostics::check(project, compat::SERVER)?;
-    let (original, updated) = source::add_tool(project, &name).context(
-        "cannot edit this router automatically; add a native `#[tool]` in a `#[tool_router]` impl and compose its routes manually",
-    )?;
+    let (original, updated) = source::add_tool(project, &name)?;
     let path = format!("src/mcp/tools/{name}.rs");
     let alternative = format!("src/mcp/tools/{name}/mod.rs");
     ensure!(

@@ -33,22 +33,22 @@ If MCP already exists, inspect it and use `doctor` when supported. A repeat `ini
 
 For MCP alone, run `cargo run --locked -- mcp:serve`. It runs independently of web, queue, Reverb, and Vite. Add JavaScript tooling only if the user wants auto-restart or a combined dev command.
 
-- Inspect `package.json`, its scripts, and the app's package manager (`packageManager` or lockfile). Merge into `scripts` without replacing unrelated entries. Reuse installed `nodemon` and `concurrently`; if needed, add only the missing dev dependencies using the app's package manager (for example, `pnpm add -D nodemon concurrently` if both are missing).
+- Inspect `package.json`, its scripts, and the app's package manager (`packageManager` or lockfile). Check the actual executable and version against the project's requirements: a shim or older npm may fail on the scaffold's overrides. Use a compatible release rather than regenerating the lockfile. Reuse `nodemon` and `concurrently`; add only missing dev dependencies with the app's package manager.
 - Add `dev:mcp` to watch Rust, migrations, schema, Cargo files, and `.env`. The delay batches edits, and `SIGTERM` lets the MCP server drain on restart. If expected watch paths differ, adapt them to the app. Keep `.env` contents and credentials out of output and logs.
 - If the user wants MCP in `dev`, append `dev:mcp` to the existing process list and keep names, commands, and colors aligned. Use the app's existing package manager and preserve its processes, flags, and any setup steps. Only run `dev:reverb` or another service if the app actually defines it. Keep the patch idempotent: do not add MCP twice.
 
-Example `package.json` fragment for a pnpm app that already has `dev:server`, `dev:queue`, `dev:reverb`, and `dev:vite`:
+Merge these two entries into the stock npm scaffold's existing `scripts`. For pnpm or other layouts, adapt the runner and preserve the existing services:
 
 ```json
 {
   "scripts": {
     "dev:mcp": "nodemon --watch src --watch database/migrations --watch database/schema --watch Cargo.toml --watch Cargo.lock --watch .env --ext rs,sql,toml,lock,env --delay 300ms --signal SIGTERM --exec \"cargo run --locked --quiet -- mcp:serve\"",
-    "dev": "concurrently --kill-others --names server,queue,reverb,vite,mcp --prefix-colors blue,green,yellow,magenta,cyan \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:reverb\" \"pnpm run dev:vite\" \"pnpm run dev:mcp\""
+    "dev": "concurrently --kill-others --names server,queue,vite,mcp --prefix-colors blue,green,magenta,cyan \"npm run dev:server\" \"npm run dev:queue\" \"npm run dev:vite\" \"npm run dev:mcp\""
   }
 }
 ```
 
-In that example, `pnpm run dev:mcp` starts MCP with auto-restart and `pnpm run dev` starts all five processes. The combined command starts them in parallel, not in readiness order. Its `--kill-others` flag stops the other processes when one exits, so check app prerequisites and use the MCP-only script to isolate startup problems.
+Exercise `npm run dev:mcp` in isolation. `npm run dev` starts all four processes in parallel and `--kill-others` stops them when one exits. To verify a restart, save an intended Rust edit, wait for a new listening message, and repeat the live check below. Check that the old listener stopped. Use a disposable app with an existing dummy `.env` for environment reload tests.
 
 ## Create and implement a tool
 
@@ -58,15 +58,22 @@ In that example, `pnpm run dev:mcp` starts MCP with auto-restart and `pnpm run d
    cargo laravel-mcp add tool GetProfile
    ```
 
-   This checks compilation, creates `src/mcp/tools/get_profile.rs`, and adds the module and `Server::get_profile_routes()` to `src/mcp/tools/mod.rs`. Use a name of 1–64 ASCII letters, digits, or underscores starting with a letter; the CLI normalizes it to snake case. Edit an existing tool in place instead of trying to scaffold it again.
+   This checks compilation, creates `src/mcp/tools/get_profile.rs`, and adds the module and `Server::get_profile_routes()` to `src/mcp/tools/mod.rs`. Start with an ASCII letter and use only ASCII letters, digits, or underscores. Both the input and its snake_case form must fit in 64 characters. Avoid Rust keywords (including `gen` in 2024), `lib`, and `mod`. A module or tool name collision is not a custom router: edit the existing implementation or choose a distinct name.
 2. Replace `Tool implementation pending` and the starter description with the actual behavior and a description of what the caller can do. For structured inputs, copy the pattern in the app's `src/mcp/tools/example.rs`: derive `serde::Deserialize` and `schemars::JsonSchema` for the input struct, use `#[serde(crate = "rmcp::serde")]` with the SDK re-export, and receive it as `Parameters<Input>` in the tool method. For `get_profile`, use the app's real identifier and profile lookup, return only the requested fields the caller may see, and handle invalid input or missing records explicitly.
-3. Reuse the app's actions, services, and policies instead of moving domain logic into the tool. Laravel provides a fresh scope for each invocation, but web middleware and web session identity do not carry over. Enforce authorization inside tools that access protected data or change state.
+3. Reuse the app's actions, services, and policies. Laravel provides a fresh scope for each invocation, but web middleware and web session identity do not carry over. Enforce authorization inside tools. For async lookups, input validation, safe failures and testing with SQLite, see [database tools](references/database-tools.md).
 4. If the CLI cannot edit a custom router, follow the app's existing native `rmcp` pattern. Declare the module, define a `#[tool]` method inside `#[tool_router(router = get_profile_routes, vis = "pub(super)")] impl Server`, and compose `Server::get_profile_routes()` with the existing routes. There is no separate kit registry.
 
 ## Verify the result
 
-1. Run `cargo laravel-mcp doctor` in the app. After script changes, also check that `package.json` parses and every referenced script and executable exists.
-2. Start the MCP process directly or via `dev:mcp`, keeping the default loopback bind for local work. Connect a **Streamable HTTP** MCP client to the actual listener URL (default `http://127.0.0.1:8081/mcp`). List tools and call the new tool with representative input. In a fresh integration, a baseline call to `greet` with `{"name":"Laravel"}` returns `Hello, Laravel!`. A readiness probe (`GET /readyz`) only confirms the listener is accepting work; it does not exercise discovery or a tool call.
-3. Report what changed and which checks actually ran. If a live call is blocked by missing services, credentials, or a client, distinguish that from a compile or configuration failure.
+1. Run `cargo laravel-mcp doctor` in the app. After script changes, also check that `package.json` parses and every referenced script and executable exists. Neither `doctor` nor `GET /readyz` tests a tool or its database access.
+2. Start `mcp:serve` directly or via `dev:mcp`. For isolated checks use `MCP_BIND=127.0.0.1:0 cargo run --locked -- mcp:serve` to pick a free loopback port. Copy the actual `MCP listening on …/mcp` URL, including the port, after each start.
+3. Use a **Streamable HTTP** MCP client to list tools and call the requested one with safe test data. For the generated, unauthenticated local JSON server, [smoke.py](scripts/smoke.py) does this with just Python 3. In another terminal, set `SKILL_DIR` to the directory containing this `SKILL.md` and `URL` to the printed URL:
+
+   ```sh
+   python3 "$SKILL_DIR/scripts/smoke.py" "$URL" greet '{"name":"Laravel"}'
+   ```
+
+   Expect `greet` in `tools` and `Hello, Laravel!` in `result.content`. Substitute the new tool's snake_case name and JSON object. Check the actual content and `isError` for valid, missing and invalid input. The script exits nonzero for HTTP, protocol, discovery or tool errors and still prints the tool result on `isError: true`. Use a full client for authenticated or streaming servers. Avoid secrets in arguments and output.
+4. Stop any temporary server or watcher you started. Report what changed and which checks ran; distinguish a blocked live call from a compile or configuration failure.
 
 See the [installation guide](https://github.com/KroderDev/laravel-mcp-kit/blob/main/docs/installation.md) for command behavior and [deployment guide](https://github.com/KroderDev/laravel-mcp-kit/blob/main/docs/deployment.md) for runtime settings and authentication.

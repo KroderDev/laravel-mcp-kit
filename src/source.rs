@@ -75,6 +75,15 @@ fn append(source: &str, line: &str) -> String {
 }
 
 pub fn add_tool(project: &Project, name: &str) -> Result<(String, String)> {
+    const MANUAL_ROUTER: &str = "cannot edit this router automatically; add a native `#[tool]` in a `#[tool_router]` impl and compose its routes manually";
+    check_server_wiring(project).context(MANUAL_ROUTER)?;
+    let original = project.require(TOOLS).context(MANUAL_ROUTER)?;
+    let (updated, modules) = register_tool(&original, name).context(MANUAL_ROUTER)?;
+    check_tool_names(project, modules, name)?;
+    Ok((original, updated))
+}
+
+fn check_server_wiring(project: &Project) -> Result<()> {
     for (path, names) in [
         ("src/lib.rs", &["mcp"][..]),
         ("src/mcp/mod.rs", &["server", "tools"][..]),
@@ -103,10 +112,7 @@ pub fn add_tool(project: &Project, name: &str) -> Result<(String, String)> {
             })
     }), "expected `Server::new` to use `tools::router()` in src/mcp/server.rs");
 
-    let original = project.require(TOOLS)?;
-    let (updated, modules) = register_tool(&original, name)?;
-    check_tool_names(project, modules, name)?;
-    Ok((original, updated))
+    Ok(())
 }
 
 fn register_tool(source: &str, name: &str) -> Result<(String, BTreeSet<String>)> {
@@ -170,10 +176,6 @@ fn register_tool(source: &str, name: &str) -> Result<(String, BTreeSet<String>)>
     ensure!(
         modules == routes,
         "tool modules and native rmcp router registrations do not match in {TOOLS}"
-    );
-    ensure!(
-        !modules.contains(name),
-        "tool module `{name}` is already registered"
     );
     let mut updated = source.to_owned();
     // Use the final call's closing parenthesis so comments and handwritten formatting survive.
@@ -323,6 +325,10 @@ pub fn integration_present(project: &Project) -> Result<bool> {
 }
 
 fn check_tool_names(project: &Project, modules: BTreeSet<String>, new: &str) -> Result<()> {
+    ensure!(
+        !modules.contains(new),
+        "tool module `{new}` is already registered; edit the existing module or choose another name"
+    );
     let mut registrations = Registrations::default();
     for module in modules {
         let flat = format!("src/mcp/tools/{module}.rs");
@@ -346,7 +352,7 @@ fn check_tool_names(project: &Project, modules: BTreeSet<String>, new: &str) -> 
     }
     ensure!(
         !unique.contains(new),
-        "an rmcp tool named `{new}` already exists"
+        "an rmcp tool named `{new}` already exists; edit the existing tool or choose another name"
     );
     Ok(())
 }

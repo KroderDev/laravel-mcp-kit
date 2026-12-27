@@ -10,7 +10,7 @@ repository = "https://github.com/KroderDev/laravel-mcp-kit"
 keywords = ["laravel", "laravel-rust", "mcp", "rmcp", "scaffolding"]
 categories = ["command-line-utilities", "development-tools::cargo-plugins"]
 include = [
-    "/src", "/templates", "/tests", "/fixtures", "/docs",
+    "/src", "/templates", "/tests", "/fixtures", "/docs", "/skills/laravel-mcp-kit",
     "/README.md", "/CHANGELOG.md", "/LICENSE", "/SECURITY.md", "/CONTRIBUTING.md",
     "/compatibility.toml", "/rust-toolchain.toml",
 ]

@@ -112,6 +112,22 @@ fn add_rejects_names_that_normalize_to_rust_2024_keywords_before_setup() {
 }
 
 #[test]
+fn add_rejects_names_that_exceed_the_limit_after_normalization() {
+    let fixture = project("*");
+    let root = fixture.path();
+    let name = "AbCdEfGh".repeat(8);
+    let output = cli(root, &["add", "tool", &name]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains("exceeds 64 characters after normalization"),
+        "{stderr}"
+    );
+    assert!(!root.join("src/mcp").exists());
+    assert!(!root.join(".laravel-mcp-recovery").exists());
+    assert!(!root.join("Cargo.lock").exists());
+}
+
+#[test]
 fn add_validates_tool_names_before_checking_the_integration() {
     let fixture = project("*");
     for name in ["../outside", "9Lives", "café", &"a".repeat(65)] {
