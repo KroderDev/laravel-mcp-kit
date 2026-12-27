@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/KroderDev/laravel-mcp-kit/compare/v0.1.0...v0.2.0) (2026-12-27)
+
+
+### Features
+
+* add live MCP checks to the Laravel skill and improve tool diagnostics ([#17](https://github.com/KroderDev/laravel-mcp-kit/issues/17)) ([75b86fc](https://github.com/KroderDev/laravel-mcp-kit/commit/75b86fc253245fda37867bcbdb8f32d191e477e0))
+
 ## 0.1.0 (2026-12-10)
 
 
