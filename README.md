@@ -53,7 +53,7 @@ From the same app root:
 cargo run --locked -- mcp:serve
 ```
 
-Connect an MCP client using **Streamable HTTP** at `http://127.0.0.1:8081/mcp`. List the tools, then call `greet` with `{"name":"Laravel"}`. It returns `Hello, Laravel!`.
+Connect an MCP client using **Streamable HTTP** at the printed URL (default `http://127.0.0.1:8081/mcp`). List the tools, then call `greet` with `{"name":"Laravel"}`. It returns `Hello, Laravel!`.
 
 ## Add a tool
 
@@ -74,6 +74,12 @@ npx skills add KroderDev/laravel-mcp-kit --skill laravel-mcp-kit
 ```
 
 The skill guides your coding agent through initialization, adding a `dev:mcp` watcher to `package.json`, and implementing and testing native `rmcp` tools.
+
+For a quick local check, run the skill's [Python 3 smoke test](skills/laravel-mcp-kit/scripts/smoke.py) from the skill directory while the generated server is running. Substitute the URL it printed:
+
+```sh
+python3 scripts/smoke.py http://127.0.0.1:8081/mcp greet '{"name":"Laravel"}'
+```
 
 ## Generated source
 

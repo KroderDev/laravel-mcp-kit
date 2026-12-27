@@ -84,18 +84,18 @@ removed = locked(sys.argv[1]) - locked(sys.argv[2])
 assert not removed, removed
 PY
     assert_source_only
-    kit=$(command -v cargo-laravel-mcp)
     # Build with the installed production features and the scaffold tool off PATH.
-    python3 - "$kit" <<'PY'
+    python3 - <<'PY'
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 env = os.environ.copy()
-kit_dir = Path(sys.argv[1]).parent.resolve()
-env["PATH"] = os.pathsep.join(p for p in os.get_exec_path() if Path(p).resolve() != kit_dir)
+# A second installation can share ~/.cargo/bin with rustup's shims.
+sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
+paths = [str(Path(sysroot) / "bin"), *os.get_exec_path()]
+env["PATH"] = os.pathsep.join(p for p in paths if not shutil.which("cargo-laravel-mcp", path=p))
 assert shutil.which("cargo-laravel-mcp", path=env["PATH"]) is None
 subprocess.run(["cargo", "build", "--locked"], env=env, check=True)
 subprocess.run(["cargo", "run", "--locked", "--", "mcp:serve", "--check"], env=env, check=True)
@@ -104,6 +104,7 @@ PY
     mkdir -p tests/support
     cp "$here/mcp_smoke.rs" tests/mcp_smoke.rs
     cp "$here/mcp_process.rs" tests/support/mcp_process.rs
+    cp "$here/../../skills/laravel-mcp-kit/scripts/smoke.py" tests/support/smoke.py
     cargo test --locked --test mcp_smoke
     exit 0
 fi
@@ -335,6 +336,14 @@ if cargo laravel-mcp add tool GetProfile >"$work/duplicate" 2>&1; then
     exit 1
 fi
 grep -F 'already registered' "$work/duplicate"
+if cargo laravel-mcp add tool Greet >"$work/duplicate-name" 2>&1; then
+    exit 1
+fi
+grep -F 'already exists' "$work/duplicate-name"
+if grep -F 'compose its routes manually' "$work/duplicate" "$work/duplicate-name"; then
+    exit 1
+fi
+test ! -e src/mcp/tools/greet.rs
 cmp src/mcp/tools/get_profile.rs "$work/tool.before"
 cmp src/mcp/tools/mod.rs "$work/router.before"
 test ! -e .laravel-mcp-recovery

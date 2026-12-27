@@ -35,6 +35,10 @@ pub fn tool_name(name: &str) -> Result<String> {
         "use an ASCII Rust-style tool name such as GetProfile (1–64 characters)"
     );
     let slug = name.to_snake_case();
+    ensure!(
+        slug.len() <= 64,
+        "tool name `{slug}` exceeds 64 characters after normalization to snake_case"
+    );
     // syn accepts `gen` for older editions, but our generated modules use Rust 2024.
     ensure!(
         syn::parse_str::<syn::Ident>(&slug).is_ok()

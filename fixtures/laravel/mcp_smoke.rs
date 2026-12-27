@@ -18,6 +18,23 @@ async fn independent_process_discovers_and_calls_tools() -> Result<(), Box<dyn s
         client.cancel().await?;
         Ok::<_, Box<dyn std::error::Error>>(())
     }).await??;
+
+    // The skill's dependency-free client should see the same server as the SDK.
+    let probe = |args: &str| {
+        std::process::Command::new("python3")
+            .args(["tests/support/smoke.py", &server.url, "greet", args])
+            .output()
+    };
+    let output = probe(r#"{"name":"Laravel"}"#)?;
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let response: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(response["tools"], serde_json::json!(["greet"]));
+    assert_eq!(response["result"]["content"][0]["text"], "Hello, Laravel!");
+    let missing = probe("{}")?;
+    assert_eq!(missing.status.code(), Some(1), "missing name must fail");
+    let response: serde_json::Value = serde_json::from_slice(&missing.stdout)?;
+    assert_eq!(response["result"]["isError"], true);
+
     #[cfg(unix)]
     server.shutdown()?;
     Ok(())
