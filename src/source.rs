@@ -77,7 +77,7 @@ fn append(source: &str, line: &str) -> String {
 pub fn add_tool(project: &Project, name: &str) -> Result<(String, String)> {
     const MANUAL_ROUTER: &str = "cannot edit this router automatically; add a native `#[tool]` in a `#[tool_router]` impl and compose its routes manually";
     check_server_wiring(project).context(MANUAL_ROUTER)?;
-    let original = project.require(TOOLS)?;
+    let original = project.require(TOOLS).context(MANUAL_ROUTER)?;
     let (updated, modules) = register_tool(&original, name).context(MANUAL_ROUTER)?;
     check_tool_names(project, modules, name)?;
     Ok((original, updated))

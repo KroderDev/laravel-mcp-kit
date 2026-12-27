@@ -8,6 +8,8 @@ import sys
 from contextlib import closing
 from urllib.parse import urlsplit
 
+PROTOCOL_VERSION = "2025-11-25"
+
 
 def smoke(url, tool, arguments):
     endpoint = urlsplit(url)
@@ -43,11 +45,14 @@ def smoke(url, tool, arguments):
         return reply["result"]
 
     hello = post("initialize", {
-        "protocolVersion": "2025-11-25",
+        "protocolVersion": PROTOCOL_VERSION,
         "capabilities": {},
         "clientInfo": {"name": "laravel-mcp-kit-smoke", "version": "1"},
     }, 1)
-    headers["MCP-Protocol-Version"] = hello["protocolVersion"]
+    version = hello["protocolVersion"]
+    if version != PROTOCOL_VERSION:
+        raise ValueError(f"initialize: unsupported MCP protocol version {version!r}")
+    headers["MCP-Protocol-Version"] = version
     post("notifications/initialized", {})
     tools = [entry["name"] for entry in post("tools/list", {}, 2)["tools"]]
     if tool not in tools:
@@ -55,7 +60,7 @@ def smoke(url, tool, arguments):
     result = post("tools/call", {"name": tool, "arguments": arguments}, 3)
     if not isinstance(result.get("content"), list):
         raise ValueError("tools/call: missing content list")
-    print(json.dumps({"tools": tools, "result": result}, ensure_ascii=False))
+    print(json.dumps({"tools": tools, "result": result}))
     return 1 if result.get("isError") else 0
 
 

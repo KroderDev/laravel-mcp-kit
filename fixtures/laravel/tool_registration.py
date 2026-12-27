@@ -62,6 +62,12 @@ for module, reason in [
         nested.parent.rmdir()
 
 # An edit must reach the live router unconditionally, or be left to the author.
+flat_router = router.rename(tools.with_suffix(".rs"))
+try:
+    expect_refusal("compose its routes manually")
+finally:
+    flat_router.rename(router)
+
 for path, old, custom in [
     (tools.parent / "mod.rs", "mod tools;", '#[path = "tools/mod.rs"] mod tools;'),
     (tools.parent / "server.rs", "tools::router()", "(tools::router)()"),
